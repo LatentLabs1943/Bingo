@@ -64,6 +64,20 @@ CREATE TABLE IF NOT EXISTS money_requests (
     note TEXT NOT NULL DEFAULT '', payment_reference TEXT UNIQUE, idempotency_key TEXT NOT NULL UNIQUE
 );
 CREATE INDEX IF NOT EXISTS request_user_created ON money_requests(user_id,created DESC);
+CREATE TABLE IF NOT EXISTS deposit_messages (
+    request_id TEXT PRIMARY KEY REFERENCES money_requests(id), message TEXT NOT NULL,
+    sender_phone TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending',
+    reason TEXT NOT NULL DEFAULT '', checked {timestamp}, attempts INTEGER NOT NULL DEFAULT 0,
+    report TEXT NOT NULL DEFAULT '{{}}'
+);
+CREATE TABLE IF NOT EXISTS deposit_chats (
+    user_id TEXT PRIMARY KEY REFERENCES users(id), step TEXT NOT NULL,
+    amount TEXT, sender_phone TEXT, request_key TEXT NOT NULL, expires {timestamp} NOT NULL
+);
+CREATE TABLE IF NOT EXISTS deposit_chat_replies (
+    update_id BIGINT PRIMARY KEY, user_id TEXT NOT NULL,
+    reply TEXT NOT NULL, created {timestamp} NOT NULL
+);
 CREATE TABLE IF NOT EXISTS house_ledger (
     round_id TEXT PRIMARY KEY REFERENCES rounds(id), funds_mode TEXT NOT NULL,
     gross TEXT NOT NULL, fee TEXT NOT NULL, prize_pool TEXT NOT NULL,
