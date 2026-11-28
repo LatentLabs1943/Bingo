@@ -54,9 +54,11 @@ class DepositRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     amount: str = Field(max_length=10)
     key: str = Field(min_length=16, max_length=64)
-    reference: str = Field(min_length=4, max_length=100)
-    account: str = Field(min_length=5, max_length=300)
-    receipt: str = Field(max_length=1400000)
+    reference: str | None = Field(default=None, min_length=4, max_length=100)
+    account: str | None = Field(default=None, min_length=5, max_length=300)
+    receipt: str | None = Field(default=None, max_length=1400000)
+    message: str | None = Field(default=None, min_length=10, max_length=6000)
+    sender_phone: str | None = Field(default=None, max_length=25)
 
 
 class WithdrawalRequest(BaseModel):
@@ -84,11 +86,19 @@ class CancelRound(BaseModel):
     note: str = Field(min_length=3, max_length=500)
 
 
+class VerificationSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    mode: Literal["manual", "check", "automatic"]
+    recipient_phone: str = Field(max_length=25)
+    recipient_name: str = Field(max_length=120)
+
+
 class OwnerUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     member: str | None = Field(default=None, max_length=20)
     remove: StrictBool = False
     instructions: str | None = Field(default=None, min_length=10, max_length=2000)
+    verification: VerificationSettings | None = None
 
 
 class LazyEngine:
@@ -227,7 +237,7 @@ def create_app(settings=None):
         if claimed == "busy":
             raise HTTPException(503, "This update is being processed. Retry shortly.")
         try:
-            reply = reply_for(body.model_dump(exclude_none=True), settings)
+            reply = reply_for(body.model_dump(exclude_none=True), settings, engine)
             if reply:
                 telegram(settings.bot_token, "sendMessage", reply, timeout=12)
             engine.complete_update(body.update_id)
@@ -268,6 +278,10 @@ def create_app(settings=None):
     @app.post("/api/wallet/deposits")
     def deposit(body: DepositRequest, user=Depends(identity)):
         return wallet.create(user.id, "deposit", **body.model_dump())
+
+    @app.post("/api/wallet/deposits/{request_id}/verify")
+    def verify_deposit(request_id: str, user=Depends(identity)):
+        return wallet.verify_deposit(user.id, request_id)
 
     @app.post("/api/wallet/withdrawals")
     def withdrawal(body: WithdrawalRequest, user=Depends(identity)):
