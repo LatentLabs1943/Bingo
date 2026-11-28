@@ -32,8 +32,13 @@ def telegram(token, method, data, timeout=40):
     return result["result"]
 
 
-def reply_for(update, settings):
+def reply_for(update, settings, engine=None):
     """Build a reply for polling or webhook delivery, without sending it."""
+    if engine is not None:
+        from .deposit_chat import reply
+        response = reply(update, settings, engine)
+        if response:
+            return response
     message = update.get("message")
     if not isinstance(message, dict):
         return None
@@ -53,7 +58,7 @@ def reply_for(update, settings):
     else:
         answer = ("እንኳን ወደ ቢንጎ በደህና መጡ! 🎱\nእስከ 2 ካርዶች ይምረጡ።\n\n"
                   if amharic else "Welcome to Bingo! 🎱\nChoose up to 2 cards, follow the calls, and complete a winning pattern.\n\n")
-        answer += ("1 credit = 1 birr · Manual deposit and withdrawal review.\n/rules — How to play"
+        answer += ("1 credit = 1 birr · Deposits are verified before crediting.\n/deposit — Send a Telebirr confirmation message\n/rules — How to play"
                    if settings.funds_mode == "manual" else "Demo credits only · No deposits or cash prizes.\n/rules — How to play")
     return {"chat_id": chat["id"], "text": answer,
             "reply_markup": {"inline_keyboard": [[{"text": "🎱 Play Bingo / ይጫወቱ",
@@ -67,7 +72,7 @@ def configure_bot(settings):
         {"command": "play", "description": "Choose your cards"},
         {"command": "rules", "description": "Game rules / የጨዋታ ህጎች"},
         {"command": "help", "description": "How to play"},
-    ]})
+    ] + ([{"command": "deposit", "description": "Deposit using a Telebirr confirmation message"}] if settings.funds_mode == "manual" else [])})
     telegram(settings.bot_token, "setChatMenuButton", {"menu_button": {
         "type": "web_app", "text": "Play Bingo", "web_app": {"url": settings.webapp_url}}})
 
@@ -83,6 +88,8 @@ def run():
     if telegram(token, "getWebhookInfo", {}).get("url"):
         raise SystemExit("This bot has a webhook. Remove it before using the polling launcher.")
     configure_bot(settings)
+    from .engine import Engine
+    engine = Engine(settings) if settings.funds_mode == "manual" else None
     offset = 0
     logger.info("Bot launcher is listening. Credits are for demonstration only.")
     while True:
@@ -90,7 +97,7 @@ def run():
             updates = telegram(token, "getUpdates", {"offset": offset, "timeout": 30,
                                                       "allowed_updates": ["message"]})
             for update in updates:
-                reply = reply_for(update, settings)
+                reply = reply_for(update, settings, engine)
                 if reply:
                     telegram(token, "sendMessage", reply)
                 offset = update["update_id"] + 1
