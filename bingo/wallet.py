@@ -11,6 +11,7 @@ import time
 import uuid
 
 from .engine import GameError
+from . import receipts
 
 PUBLIC_FIELDS = "id,user_id,kind,status,amount,reference,account,created,reviewed,reviewer,note,payment_reference"
 
@@ -76,6 +77,7 @@ class Wallet:
                 total["rounds"] += 1
             return {"admins": [member["id"] for member in members if member["active"]], "members": members,
                     "owner": self.settings.owner_telegram_id, "instructions": self._instructions(db),
+                    "verification": self._verification_settings(db),
                     "house": {mode: {key: value if key == "rounds" else str(value) for key, value in totals.items()}
                               for mode, totals in income.items()},
                     "house_rounds": [dict(row) for row in db.execute("SELECT * FROM house_ledger ORDER BY created DESC,round_id DESC LIMIT 20").fetchall()],
@@ -83,12 +85,27 @@ class Wallet:
                     "current_round": self.engine._admin_snapshot(db, owner=True)["current_round"],
                     "activity": [dict(row) for row in db.execute("SELECT * FROM owner_events ORDER BY id DESC LIMIT 20").fetchall()]}
 
-    def update_members(self, uid, member=None, remove=False, instructions=None):
+    def update_members(self, uid, member=None, remove=False, instructions=None, verification=None):
         self._owner(uid)
         if member is not None and (not re.fullmatch(r"[1-9][0-9]{0,19}", member) or member == self.settings.owner_telegram_id):
             raise GameError("Enter another administrator's numeric Telegram user ID.")
         if instructions is not None and (not isinstance(instructions, str) or not 10 <= len(instructions.strip()) <= 2000):
             raise GameError("Enter receiving account instructions between 10 and 2000 characters.")
+        if verification is not None:
+            if (not isinstance(verification, dict) or set(verification) != {"mode", "recipient_phone", "recipient_name"} or
+                    verification["mode"] not in ("manual", "check", "automatic") or
+                    not isinstance(verification["recipient_name"], str) or len(verification["recipient_name"]) > 120):
+                raise GameError("Invalid receipt verification settings.")
+            verification = dict(verification)
+            try:
+                verification["recipient_phone"] = receipts.phone(verification["recipient_phone"]) if verification["recipient_phone"] else ""
+            except receipts.ReceiptError:
+                raise GameError("Enter the full receiving Telebirr phone number.") from None
+            verification["recipient_name"] = verification["recipient_name"].strip()
+            if verification["mode"] != "manual" and not verification["recipient_phone"]:
+                raise GameError("Configure the full receiving Telebirr number before enabling checks.")
+            if verification["mode"] != "manual" and not receipts.account_name(verification["recipient_name"]):
+                raise GameError("Configure the exact receiving name before enabling checks.")
         with self.engine._transaction() as db:
             if member is not None:
                 if remove:
@@ -103,6 +120,11 @@ class Wallet:
             if instructions is not None:
                 db.execute("INSERT INTO metadata(key,value) VALUES ('deposit_instructions',?) "
                            "ON CONFLICT (key) DO UPDATE SET value=excluded.value", (instructions.strip(),))
+            if verification is not None:
+                db.execute("INSERT INTO metadata(key,value) VALUES ('deposit_verification',?) "
+                           "ON CONFLICT (key) DO UPDATE SET value=excluded.value", (json.dumps(verification),))
+                db.execute("INSERT INTO owner_events(user_id,action,target,created) VALUES (?,?,?,?)",
+                           (str(uid), "deposit_verification", json.dumps(verification), time.time()))
             if member is not None or instructions is not None:
                 db.execute("INSERT INTO owner_events(user_id,action,target,created) VALUES (?,?,?,?)",
                            (str(uid), "remove_admin" if member and remove else "add_admin" if member else "receiving_account",
@@ -129,8 +151,17 @@ class Wallet:
             return {"requests": [self._public(row) for row in rows[:50]],
                     "next_cursor": rows[49]["id"] if len(rows) > 50 else None}
 
-    def _public(self, row):
-        return {key: row[key] for key in PUBLIC_FIELDS.split(",")}
+    def _public(self, row, db=None):
+        result = {key: row[key] for key in PUBLIC_FIELDS.split(",")}
+        if db is not None and row["kind"] == "deposit":
+            evidence = db.execute("SELECT status,reason FROM deposit_messages WHERE request_id=?", (row["id"],)).fetchone()
+            if evidence:
+                result.update(evidence_type="message", verification=evidence["status"], verification_reason=evidence["reason"])
+        return result
+
+    def _verification_settings(self, db):
+        row = db.execute("SELECT value FROM metadata WHERE key='deposit_verification'").fetchone()
+        return json.loads(row[0]) if row else {"mode": "manual", "recipient_phone": "", "recipient_name": ""}
 
     def state(self, uid):
         self._enabled()
@@ -145,30 +176,43 @@ class Wallet:
             held = sum((Fraction(r[0]) for r in db.execute("SELECT amount FROM money_requests WHERE user_id=? AND kind='withdrawal' AND status IN ('pending','processing')", (uid,)).fetchall()), Fraction(0))
             ledger = db.execute("SELECT amount,reason,created FROM wallet_ledger WHERE user_id=? ORDER BY id DESC LIMIT 30", (uid,)).fetchall()
             return {"balance": balance, "withdrawable": str(withdrawable), "held": str(held), "payout_account": payout[0] if payout else None,
-                    "instructions": self._instructions(db), "requests": [self._public(r) for r in requests],
+                    "instructions": self._instructions(db), "requests": [self._public(r, db) for r in requests],
                     "ledger": [dict(r) for r in ledger]}
 
-    def create(self, uid, kind, amount, key, *, reference=None, account=None, receipt=None):
+    def create(self, uid, kind, amount, key, *, reference=None, account=None, receipt=None, message=None, sender_phone=None):
         self._enabled()
         value = amount_value(amount)
         if not isinstance(key, str) or not re.fullmatch(r"[a-zA-Z0-9-]{16,64}", key):
             raise GameError("Invalid request key.")
         if kind not in ("deposit", "withdrawal"):
             raise GameError("Unknown funding request.")
+        if message is not None:
+            if kind != "deposit" or receipt is not None:
+                raise GameError("Choose either a transaction message or a screenshot.")
+            try:
+                parsed = receipts.message_reference(message)
+                sender_phone = receipts.phone(sender_phone)
+            except receipts.ReceiptError as exc:
+                raise GameError("Paste the full Telebirr confirmation and enter your full sender phone.", "invalid_message") from None
+            if reference is not None and reference.upper() != parsed:
+                raise GameError("The reference and message do not match.", "invalid_message")
+            reference, account = parsed, "Telebirr " + sender_phone
+            message = re.sub(r"Your current E-Money Account\s+balance is\s+ETB\s+[0-9,.]+\.?", "[Account balance not stored.]", message, flags=re.I)
         if kind == "deposit":
             if not reference or not re.fullmatch(r"[a-zA-Z0-9 /_.-]{4,100}", reference):
                 raise GameError("Enter the bank transaction reference.", "invalid_reference")
             reference = re.sub(r"\s+", "", reference).upper()
             if not account or not 5 <= len(account.strip()) <= 300:
                 raise GameError("Enter the sender's name, bank and account for verified withdrawals.")
-            if not isinstance(receipt, str) or len(receipt) > 1400000:
+            if message is None and (not isinstance(receipt, str) or len(receipt) > 1400000):
                 raise GameError("Use a PNG or JPEG receipt up to 1 MB.", "invalid_receipt")
             try:
-                prefix, encoded = receipt.split(",", 1)
-                image = base64.b64decode(encoded, validate=True)
+                if message is None:
+                    prefix, encoded = receipt.split(",", 1)
+                    image = base64.b64decode(encoded, validate=True)
             except (ValueError, TypeError):
                 raise GameError("Use a PNG or JPEG receipt up to 1 MB.", "invalid_receipt") from None
-            if (len(image) > 1048576 or
+            if message is None and (len(image) > 1048576 or
                     not ((prefix == "data:image/png;base64" and image.startswith(b"\x89PNG\r\n\x1a\n")) or
                          (prefix == "data:image/jpeg;base64" and image.startswith(b"\xff\xd8\xff")))):
                 raise GameError("Use a PNG or JPEG receipt up to 1 MB.", "invalid_receipt")
@@ -178,9 +222,10 @@ class Wallet:
                 raise GameError("Open the app again to sign in.", "unauthorized")
             old = db.execute("SELECT * FROM money_requests WHERE idempotency_key=?", (f"{uid}:{kind}:{key}",)).fetchone()
             if old:
-                if Fraction(old["amount"]) != value or (kind == "deposit" and (old["reference"] != reference or old["account"] != account.strip() or old["receipt"] != receipt)):
+                evidence = db.execute("SELECT message FROM deposit_messages WHERE request_id=?", (old["id"],)).fetchone()
+                if (Fraction(old["amount"]) != value or (kind == "deposit" and (old["reference"] != reference or old["account"] != account.strip() or old["receipt"] != receipt or (evidence[0] if evidence else None) != message))):
                     raise GameError("This request key has already been used for another request.")
-                return self._public(old)
+                return self._public(old, db)
             if kind == "deposit":
                 if not self._instructions(db).strip():
                     raise GameError("The owner has not configured a receiving account yet.")
@@ -200,7 +245,56 @@ class Wallet:
             db.execute("INSERT INTO money_requests(id,user_id,kind,status,amount,reference,account,receipt,created,idempotency_key) "
                        "VALUES (?,?,?,'pending',?,?,?,?,?,?)",
                        (request_id, uid, kind, str(value), reference, account, receipt, now, f"{uid}:{kind}:{key}"))
-            return self._public(db.execute("SELECT * FROM money_requests WHERE id=?", (request_id,)).fetchone())
+            if message is not None:
+                db.execute("INSERT INTO deposit_messages(request_id,message,sender_phone) VALUES (?,?,?)", (request_id, message, sender_phone))
+            result = self._public(db.execute("SELECT * FROM money_requests WHERE id=?", (request_id,)).fetchone(), db)
+        return self.verify_deposit(uid, request_id) if message is not None else result
+
+    def verify_deposit(self, uid, request_id):
+        self._enabled()
+        now = time.time()
+        with self.engine._transaction() as db:
+            row = db.execute("SELECT * FROM money_requests WHERE id=?", (request_id,)).fetchone()
+            if not row or row["kind"] != "deposit" or not self._can_check(db, uid, row):
+                raise GameError("Deposit request not found.", "forbidden")
+            evidence = db.execute("SELECT * FROM deposit_messages WHERE request_id=?", (request_id,)).fetchone()
+            rules = self._verification_settings(db)
+            if not evidence or row["status"] != "pending" or rules["mode"] == "manual":
+                return self._public(row, db)
+            if evidence["attempts"] >= 5 or (evidence["checked"] is not None and now - evidence["checked"] < 60):
+                return self._public(row, db)
+            attempt = evidence["attempts"] + 1
+            db.execute("UPDATE deposit_messages SET status='checking',reason='',checked=?,attempts=? WHERE request_id=?", (now, attempt, request_id))
+        # External I/O must never hold the room/database lock.
+        report, status, reason = {}, "verified", "bank_details_match"
+        try:
+            bank = receipts.fetch_receipt(row["reference"])
+            report = {"source": receipts.receipt_url(row["reference"]), "receipt": bank}
+            report.update(receipts.check_receipt(bank, row["reference"], row["amount"], evidence["sender_phone"], rules, time.time()))
+        except receipts.ReceiptError as exc:
+            status, reason = "review", str(exc)
+        with self.engine._transaction() as db:
+            current = db.execute("SELECT * FROM money_requests WHERE id=?", (request_id,)).fetchone()
+            if not self._can_check(db, uid, current):
+                raise GameError("Deposit request not found.", "forbidden")
+            latest = db.execute("SELECT attempts FROM deposit_messages WHERE request_id=?", (request_id,)).fetchone()
+            if current["status"] != "pending" or latest[0] != attempt:
+                return self._public(current, db)
+            if self._verification_settings(db) != rules:
+                status, reason, report = "review", "settings_changed", {}
+            if status == "verified" and rules["mode"] == "automatic":
+                # The owner accepts the first claim of a valid, unused receipt.
+                # Global reference uniqueness and this transaction prevent a
+                # second claimant or a retried check from crediting it again.
+                change_balance(db, row["user_id"], Fraction(row["amount"]), "deposit", time.time(), request_id=request_id)
+                db.execute("UPDATE money_requests SET status='approved',reviewed=?,reviewer='system:telebirr',note=? WHERE id=?",
+                           (time.time(), "Automatically checked against the official Telebirr receipt.", request_id))
+            db.execute("UPDATE deposit_messages SET status=?,reason=?,report=? WHERE request_id=?", (status, reason, json.dumps(report), request_id))
+            return self._public(db.execute("SELECT * FROM money_requests WHERE id=?", (request_id,)).fetchone(), db)
+
+    def _can_check(self, db, uid, row):
+        return (row["user_id"] == str(uid) or str(uid) == self.settings.owner_telegram_id or
+                (row["status"] == "pending" and self.engine._is_admin(db, uid)))
 
     def queue(self, uid):
         self._enabled()
@@ -212,7 +306,7 @@ class Wallet:
             else:
                 query = f"SELECT {PUBLIC_FIELDS} FROM money_requests WHERE status='pending' OR (status='processing' AND reviewer=?) ORDER BY created,id LIMIT 100"
                 rows = db.execute(query, (str(uid),)).fetchall()
-            return {"requests": [self._public(row) for row in rows]}
+            return {"requests": [self._public(row, db) for row in rows]}
 
     def claim(self, uid, request_id, takeover=False):
         self._enabled()
@@ -243,7 +337,10 @@ class Wallet:
                 raise GameError("Receipt not found.")
             if str(uid) != self.settings.owner_telegram_id and row["status"] != "pending":
                 raise GameError("Only the owner can view archived receipts.", "forbidden")
-            return {"data_url": row[0]}
+            evidence = db.execute("SELECT message,status,reason,report FROM deposit_messages WHERE request_id=?", (request_id,)).fetchone()
+            return {"data_url": row[0], "request_status": row["status"], "message": evidence["message"] if evidence else None,
+                    "verification": evidence["status"] if evidence else None, "reason": evidence["reason"] if evidence else None,
+                    "bank_report": json.loads(evidence["report"]) if evidence else None}
 
     def review(self, uid, request_id, decision, *, verified=False, note="", payment_reference=None):
         self._enabled()
