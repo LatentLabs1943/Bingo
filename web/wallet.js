@@ -3,7 +3,7 @@
 (() => {
   const words = {
     en: {
-      accountTitle:"My account", telegramId:"Your Telegram ID", practiceNote:"Practice balances cannot be withdrawn. Manual funding is not enabled yet.",
+      withdraw:"Withdraw", depositRequests:"Your deposit requests", withdrawalRequests:"Your withdrawal requests", telegramId:"Your Telegram ID", practiceNote:"Practice balances cannot be withdrawn. Manual funding is not enabled yet.",
       conversion:"1 credit = 1 birr. Deposits and withdrawals are reviewed manually.", addCredits:"Add credits", amount:"Amount in birr",
       transferReference:"Bank transfer reference", senderAccount:"Your name, bank and sender account (also used for withdrawals)",
       receiptLabel:"Transfer screenshot (PNG/JPEG, up to 1 MB)", depositHint:"Submit after transferring. Credits are added only after the receiving account confirms your transfer.",
@@ -30,7 +30,7 @@
       eventAddAdmin:"Granted admin access", eventRemoveAdmin:"Removed admin access", eventAccount:"Updated receiving account", eventCancel:"Cancelled round", eventTakeover:"Took over withdrawal",
     },
     am: {
-      accountTitle:"የእኔ ሂሳብ", telegramId:"የእርስዎ የቴሌግራም መለያ ቁጥር", practiceNote:"የሙከራ ክሬዲት ማውጣት አይቻልም። የገንዘብ ዝውውር ገና አልተከፈተም።",
+      withdraw:"ወጪ", depositRequests:"የገቢ ጥያቄዎችዎ", withdrawalRequests:"የወጪ ጥያቄዎችዎ", telegramId:"የእርስዎ የቴሌግራም መለያ ቁጥር", practiceNote:"የሙከራ ክሬዲት ማውጣት አይቻልም። የገንዘብ ዝውውር ገና አልተከፈተም።",
       conversion:"1 ክሬዲት = 1 ብር። ገቢ እና ወጪ በአስተዳዳሪ ይረጋገጣሉ።", addCredits:"ክሬዲት ጨምር", amount:"መጠን በብር",
       transferReference:"የባንክ ዝውውር ማጣቀሻ ቁጥር", senderAccount:"የላኪው ስም፣ ባንክ እና ሂሳብ (ለወጪም ይጠቀማል)",
       receiptLabel:"የዝውውር ደረሰኝ ምስል (PNG/JPEG፣ እስከ 1 MB)", depositHint:"ካስተላለፉ በኋላ ያስገቡ። ክሬዲቶች የሚጨመሩት በተቀባዩ ሂሳብ ዝውውሩ ከተረጋገጠ በኋላ ነው።",
@@ -57,6 +57,26 @@
       eventAddAdmin:"የአስተዳዳሪ ፈቃድ ተሰጥቷል", eventRemoveAdmin:"የአስተዳዳሪ ፈቃድ ተነስቷል", eventAccount:"የተቀባይ ሂሳብ ተቀይሯል", eventCancel:"ዙር ተሰርዟል", eventTakeover:"ወጪ ተረክቧል",
     }
   };
+  Object.assign(words.en, {
+    senderPhone:"Payment sender's Telebirr number", transactionMessage:"Paste the full Telebirr confirmation message", submitMessage:"Submit transaction message",
+    screenshotAlternative:"Or submit a screenshot for review", messageHint:"Transfer to the receiving account above, then paste the confirmation. The payer can be someone else. In automatic mode, valid unused receipts credit immediately, including first deposits. Uncertain checks need admin review.",
+    verificationSettings:"Telebirr receipt checks", checkMode:"Verification mode", modeManual:"Manual review", modeCheck:"Trial checks — admin approves", modeAutomatic:"Automatic for valid unused receipts",
+    recipientPhone:"Full receiving Telebirr number", recipientName:"Receiving name exactly as on receipts", saveChecks:"Save receipt checks",
+    checkHint:"Trial checks do not add credits. Automatic mode credits the first player who submits a valid unused receipt, including their first deposit. It checks the receiving name and last four digits, amount, completed status, date, reference and supplied payer details. No prior sender approval is required.",
+    check_pending:"Waiting for review", check_checking:"Checking bank receipt", check_verified:"Bank details match — awaiting admin approval", check_review:"Admin review required", recheck:"Retry bank check", depositCredited:"Deposit credited.",
+    reason_lookup_unavailable:"The bank receipt could not be reached. An admin must verify the transfer.", reason_masked_or_missing_accounts:"The receipt does not show enough matching account details.",
+    reason_receiver_name_required:"The owner must configure the exact receiving name before receipt checks can pass.", reason_sender_name_required:"A masked sender number also needs the sender's name on the bank receipt.",
+    reason_sender_needs_admin_review:"Retry this pending bank check to apply the current approval rules.", checkReason:"Receipt check", eventVerification:"Receipt verification settings changed",
+    conversion:"1 credit = 1 birr. Deposits are verified before credits are added; withdrawals are reviewed manually.", viewReceipt:"View payment evidence",
+  });
+  Object.assign(words.am, {
+    senderPhone:"የክፍያው ላኪ ቴሌብር ቁጥር", transactionMessage:"ሙሉ የቴሌብር ማረጋገጫ መልዕክት ይለጥፉ", submitMessage:"የዝውውር መልዕክት ላክ",
+    screenshotAlternative:"ወይም ለግምገማ ምስል ይላኩ", messageHint:"ከላይ ወዳለው ሂሳብ ከላኩ በኋላ ማረጋገጫውን ይለጥፉ። ከፋዩ ሌላ ሰው ሊሆን ይችላል። በራስ ሰር ሁኔታ ያልተጠቀሙ ትክክለኛ ደረሰኞች ወዲያውኑ ክሬዲት ይጨምራሉ። ያልተረጋገጡ ዝውውሮች በአስተዳዳሪ ይገመገማሉ።",
+    verificationSettings:"የቴሌብር ደረሰኝ ማረጋገጫ", checkMode:"የማረጋገጫ ሁኔታ", modeManual:"በአስተዳዳሪ ግምገማ", modeCheck:"የሙከራ ማረጋገጫ — አስተዳዳሪ ያጸድቃል", modeAutomatic:"ለትክክለኛ ያልተጠቀሙ ደረሰኞች በራስ ሰር",
+    recipientPhone:"ሙሉ የተቀባይ ቴሌብር ቁጥር", recipientName:"በደረሰኝ ላይ ያለው የተቀባይ ስም", saveChecks:"ማረጋገጫውን አስቀምጥ",
+    checkHint:"የሙከራ ማረጋገጫ ክሬዲት አይጨምርም። በራስ ሰር ሁኔታ ትክክለኛ ያልተጠቀመ ደረሰኝ መጀመሪያ ለላከው ተጫዋች ክሬዲት ይጨመራል። የተቀባይ ስም፣ የመጨረሻ አራት አሃዞች፣ መጠን፣ ሁኔታ፣ ቀን እና ማጣቀሻ ይረጋገጣሉ። የላኪ ቅድመ ማጽደቅ አያስፈልግም።",
+    check_pending:"ግምገማ ይጠብቃል", check_checking:"ደረሰኝ በማረጋገጥ ላይ", check_verified:"መረጃው ተዛምዷል — ማጽደቅ ይጠብቃል", check_review:"የአስተዳዳሪ ግምገማ ያስፈልጋል", recheck:"እንደገና አረጋግጥ", depositCredited:"ክሬዲት ተጨምሯል።", checkReason:"የደረሰኝ ማረጋገጫ", viewReceipt:"የክፍያ ማስረጃ አሳይ",
+  });
   const tr = key => words[document.documentElement.lang]?.[key] || words.en[key] || key;
   const el = id => document.getElementById(id);
   const node = (tag, text, className) => { const n = document.createElement(tag); if (text !== undefined) n.textContent = text; if (className) n.className = className; return n; };
@@ -64,6 +84,7 @@
   const translate = () => { for (const n of document.querySelectorAll("[data-wallet-i18n]")) n.textContent = tr(n.dataset.walletI18n); };
   window.addEventListener("bingo:languagechange", translate); translate();
   let user = null;
+  let walletView = "withdrawal";
   window.addEventListener("bingo:state", event => {
     const previous = user;
     user = event.detail.user;
@@ -80,10 +101,31 @@
     if (previous?.is_owner && !user.is_owner) {
       if (el("owner-dialog").open) el("owner-dialog").close();
       for (const id of ["owner-identity", "owner-summary", "admin-members", "owner-round-info", "owner-funding-history", "owner-house-rounds", "owner-activity", "owner-status"]) el(id).replaceChildren();
-      for (const id of ["member-form", "instructions-form", "cancel-round-form"]) el(id).reset();
+      for (const id of ["member-form", "instructions-form", "verification-form", "cancel-round-form"]) el(id).reset();
       ownerRound = null; historyCursor = null; historyRequests = []; historyGeneration++;
     }
   });
+  function renderEvidence(row, data) {
+    if (data.message) row.append(node("pre", data.message, "transaction-message"));
+    if (data.data_url) { const image = node("img"); image.src = data.data_url; image.alt = tr("receiptLabel"); image.className = "receipt-image"; row.append(image); }
+    if (data.verification) row.append(node("p", tr(data.request_status === "approved" ? "depositCredited" : "check_" + data.verification)));
+    if (data.bank_report?.receipt) {
+      const bank = data.bank_report.receipt;
+      row.append(node("p", `${tr("checkReason")}: ${bank.reference || ""} · ${bank.amount || ""} · ${bank.status || ""}`));
+      row.append(node("p", `${bank.receiver_name || ""} · ${bank.receiver_phone || ""}`));
+      row.append(node("p", `${bank.payer_name || ""} · ${bank.payer_phone || ""}`));
+    }
+  }
+  function receiptCheck(row, request, refresh) {
+    if (!request.verification) return;
+    row.append(node("p", tr(request.status === "approved" ? "depositCredited" : "check_" + request.verification)));
+    if (request.verification_reason && request.verification !== "verified") row.append(node("p", words.en["reason_" + request.verification_reason] ? tr("reason_" + request.verification_reason) : tr("check_review")));
+    if (request.status === "pending") {
+      const retry = node("button", tr("recheck"), "text-link"); retry.type = "button";
+      retry.addEventListener("click", async () => { retry.disabled = true; try { await api(`/api/wallet/deposits/${request.id}/verify`, {}); await refresh(); await enqueue(async () => acceptState(await api("/api/state"))); } catch (error) { retry.disabled = false; toast(describeError(error)); } });
+      row.append(retry);
+    }
+  }
   function listRequests(root, requests, showIdentity = false) {
     root.replaceChildren();
     if (!requests.length) root.append(node("p", tr("noRequests"), "muted"));
@@ -92,6 +134,7 @@
       row.append(node("strong", `${tr(request.kind)} · ${credits(request.amount)} ${t("credits")}`),
         node("span", tr(request.status), "request-state"), node("small", new Date(request.created * 1000).toLocaleString(document.documentElement.lang)));
       if (request.note) row.append(node("p", request.note));
+      receiptCheck(row, request, refreshWallet);
       if (request.payment_reference) row.append(node("p", `${tr("transferReference")}: ${request.payment_reference}`));
       if (showIdentity) {
         row.append(node("p", `${tr("player")}: ${request.user_id}`), node("p", request.account));
@@ -100,7 +143,7 @@
           const view = node("button", tr("viewReceipt"), "text-link"); view.type = "button";
           view.addEventListener("click", async () => {
             view.disabled = true;
-            try { const image = node("img"); image.src = (await api(`/api/admin/funding/${request.id}/receipt`)).data_url; image.alt = tr("receiptLabel"); image.className = "receipt-image"; row.append(image); }
+            try { renderEvidence(row, await api(`/api/admin/funding/${request.id}/receipt`)); }
             catch (error) { el("owner-status").textContent = describeError(error); view.disabled = false; }
           }); row.append(view);
         }
@@ -114,27 +157,49 @@
     el("withdrawal-form").elements.namedItem("amount").max = creditNumber(data.withdrawable ?? data.balance).toFixed(2);
     el("deposit-instructions").textContent = data.instructions || tr("noInstructions");
     el("deposit-form").querySelector("button[type=submit]").disabled = !data.instructions;
+    el("message-deposit-form").querySelector("button[type=submit]").disabled = !data.instructions;
     el("payout-account").textContent = data.payout_account || tr("noAccount");
     el("withdrawal-form").querySelector("button[type=submit]").disabled = !data.payout_account;
-    listRequests(el("wallet-requests"), data.requests);
+    listRequests(el("wallet-requests"), data.requests.filter(request => request.kind === walletView));
     el("wallet-ledger").replaceChildren(...data.ledger.map(item => node("p", `${new Date(item.created * 1000).toLocaleString(document.documentElement.lang)} · ${tr(item.reason)} · ${credits(item.amount)}`)));
   }
-  async function openAccount(showDeposit = false) {
+  async function openWallet(view) {
+    walletView = view;
     if (el("preview-dialog").open) el("preview-dialog").close();
-    el("account-dialog").showModal();
+    el("wallet-title").dataset.walletI18n = view === "deposit" ? "deposit" : "withdraw";
+    el("wallet-requests-title").dataset.walletI18n = view === "deposit" ? "depositRequests" : "withdrawalRequests";
+    translate();
+    el("deposit-section").hidden = view !== "deposit";
+    el("withdrawal-section").hidden = view !== "withdrawal";
+    el("wallet-requests").replaceChildren();
+    el("wallet-dialog").showModal();
     const manual = config?.funds_mode === "manual";
     el("manual-wallet").hidden = !manual; el("practice-account-note").hidden = manual;
-    el("deposit-details").open = manual && showDeposit;
     el("wallet-status").textContent = "";
     if (manual) {
       try {
         await refreshWallet();
-        if (showDeposit) el("deposit-form").elements.namedItem("amount").focus();
+        el(view === "deposit" ? "message-deposit-form" : "withdrawal-form").elements.namedItem("amount").focus();
       } catch (error) { el("wallet-status").textContent = describeError(error); }
     }
   }
-  el("account-button").addEventListener("click", () => openAccount());
-  for (const id of ["deposit-button", "preview-deposit-button"]) el(id).addEventListener("click", () => openAccount(true));
+  el("withdraw-button").addEventListener("click", () => openWallet("withdrawal"));
+  for (const id of ["deposit-button", "preview-deposit-button"]) el(id).addEventListener("click", () => openWallet("deposit"));
+  const messageForm = el("message-deposit-form");
+  messageForm.addEventListener("input", () => { delete messageForm.dataset.requestKey; });
+  messageForm.addEventListener("submit", async event => {
+    event.preventDefault(); const button = messageForm.querySelector("button[type=submit]"); button.disabled = true;
+    el("wallet-status").textContent = t("loading");
+    try {
+      messageForm.dataset.requestKey ||= crypto.randomUUID();
+      const body = {...Object.fromEntries(new FormData(messageForm)), key:messageForm.dataset.requestKey};
+      const result = await api("/api/wallet/deposits", body);
+      messageForm.reset(); delete messageForm.dataset.requestKey;
+      el("wallet-status").textContent = tr(result.status === "approved" ? "depositCredited" : "submitted");
+      await refreshWallet(); await enqueue(async () => acceptState(await api("/api/state")));
+    } catch (error) { el("wallet-status").textContent = describeError(error); }
+    finally { button.disabled = false; }
+  });
   for (const [id, kind] of [["deposit-form", "deposits"], ["withdrawal-form", "withdrawals"]]) {
     const form = el(id);
     form.addEventListener("input", () => { delete form.dataset.requestKey; });
@@ -172,6 +237,7 @@
         const row = node("article", undefined, "request-row");
         row.append(node("h3", `${tr(request.kind)} · ${credits(request.amount)} ${t("credits")}`),
           node("p", `ID: ${request.user_id} · ${request.id.slice(0, 8)}`), node("p", request.account), node("p", request.reference || ""));
+        receiptCheck(row, request, refreshQueue);
         if (request.kind === "withdrawal") {
           if (request.status === "pending") {
             const claim = node("button", tr("claim"), "primary-button"); claim.type = "button";
@@ -191,7 +257,7 @@
           const view = node("button", tr("viewReceipt"), "text-link"); view.type = "button";
           view.addEventListener("click", async () => {
             view.disabled = true;
-            try { const image = node("img"); image.src = (await api(`/api/admin/funding/${request.id}/receipt`)).data_url; image.alt = tr("receiptLabel"); image.className = "receipt-image"; row.append(image); }
+            try { renderEvidence(row, await api(`/api/admin/funding/${request.id}/receipt`)); }
             catch (error) { el("funding-status").textContent = describeError(error); view.disabled = false; }
           }); row.append(view);
         }
@@ -246,6 +312,7 @@
     ownerRound = data.current_round;
     el("owner-identity").textContent = `${tr("owner")}: ${data.owner} · ${tr("ownerProtected")}`;
     el("instructions-form").elements.namedItem("instructions").value = data.instructions;
+    for (const [key, value] of Object.entries(data.verification || {mode:"manual",recipient_phone:"",recipient_name:""})) el("verification-form").elements.namedItem(key).value = value;
     el("admin-members").replaceChildren();
     if (!data.members.length) el("admin-members").append(node("p", tr("noAdmins"), "muted"));
     for (const member of data.members) {
@@ -265,7 +332,7 @@
       const row = node("article", undefined, "request-row");
       row.append(node("strong", `${t("round")} #${item.round_id.slice(0, 6).toUpperCase()}`), node("p", `${t("grossEntries")}: ${credits(item.gross)} · ${t("houseFee")}: ${credits(item.fee)} · ${t("prizePool")}: ${credits(item.prize_pool)}`)); return row;
     }));
-    const eventLabels = {add_admin:"eventAddAdmin", remove_admin:"eventRemoveAdmin", receiving_account:"eventAccount", cancel_round:"eventCancel", takeover_withdrawal:"eventTakeover"};
+    const eventLabels = {add_admin:"eventAddAdmin", remove_admin:"eventRemoveAdmin", receiving_account:"eventAccount", deposit_verification:"eventVerification", cancel_round:"eventCancel", takeover_withdrawal:"eventTakeover"};
     el("owner-activity").replaceChildren(...data.activity.map(item => {
       let target = item.target;
       if (item.action === "cancel_round" || item.action === "takeover_withdrawal") {
@@ -293,14 +360,15 @@
       el("cancel-round-form").reset(); await refreshOwner(); el("owner-status").textContent = t("cancelledNote");
     } catch (error) { el("owner-status").textContent = describeError(error); button.disabled = false; }
   });
-  for (const id of ["member-form", "instructions-form"]) {
+  for (const id of ["member-form", "instructions-form", "verification-form"]) {
     const form = el(id);
     form.addEventListener("submit", async event => {
       event.preventDefault();
       if (!user?.is_owner) return;
       const button = form.querySelector("button[type=submit]"); button.disabled = true;
       try {
-        const body = Object.fromEntries(new FormData(form));
+        let body = Object.fromEntries(new FormData(form));
+        if (id === "verification-form") body = {verification:body};
         await api("/api/owner/settings", body, "PUT"); await refreshOwner();
         if (id === "member-form") form.reset(); el("owner-status").textContent = tr("saved");
       } catch (error) { el("owner-status").textContent = describeError(error); }

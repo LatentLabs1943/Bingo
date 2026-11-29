@@ -86,3 +86,4 @@ dialog{background:var(--white)}
 .owner-summary{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:20px 0}.owner-summary>div{padding:14px;border:1px solid var(--line);border-radius:8px;display:flex;flex-direction:column;gap:8px;font-size:14px}.owner-summary strong{font-size:20px}
 .admin-member{padding:16px 0;border-bottom:1px solid var(--line);display:flex;gap:14px;align-items:center;justify-content:space-between}.admin-member>div{min-width:0;overflow-wrap:anywhere}.admin-member p{margin:3px 0;font-size:14px;color:var(--muted)}
 .history-filter{display:flex;flex-direction:column;gap:8px;font-size:14px;margin:12px 0}.history-filter select{font:inherit;min-height:44px;padding:8px;border:1px solid var(--line);border-radius:7px;background:var(--paper);color:var(--ink)}
+.transaction-message{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;padding:14px;background:var(--paper);border-radius:8px;max-width:100%}
