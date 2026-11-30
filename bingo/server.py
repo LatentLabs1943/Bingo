@@ -11,7 +11,7 @@ from functools import lru_cache
 from urllib.parse import urlsplit
 
 from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 
@@ -21,6 +21,7 @@ from .config import ROOT, Settings
 from .engine import Engine, GameError, HOUSE_CUT_PERCENT
 from .rules import rules_for
 from .wallet import Wallet
+from .web_assets import index_html
 
 logger = logging.getLogger("bingo")
 
@@ -212,6 +213,8 @@ def create_app(settings=None):
         )
         if request.url.path.startswith("/api/"):
             response.headers["Cache-Control"] = "no-store"
+        elif request.url.path.startswith("/static/"):
+            response.headers["Cache-Control"] = "no-cache"
         return response
 
     @app.exception_handler(GameError)
@@ -367,7 +370,7 @@ def create_app(settings=None):
 
     @app.get("/")
     def index():
-        return FileResponse(ROOT / "web" / "index.html", headers={"Cache-Control": "no-cache"})
+        return HTMLResponse(index_html(), headers={"Cache-Control": "no-cache"})
 
     app.mount("/static", StaticFiles(directory=ROOT / "web"), name="static")
     return app
