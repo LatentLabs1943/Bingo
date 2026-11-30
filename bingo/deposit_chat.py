@@ -1,0 +1,84 @@
+"""Private-chat deposit conversation, persisted across webhook/server restarts."""
+import time
+import uuid
+
+from .engine import GameError
+from .receipts import ReceiptError, phone
+from .wallet import Wallet, amount_value
+
+
+def reply(update, settings, engine):
+    update_id = update.get("update_id")
+    sender = update.get("message", {}).get("from", {}) if isinstance(update.get("message"), dict) else {}
+    uid = str(sender.get("id")) if isinstance(sender, dict) else ""
+    chat = update.get("message", {}).get("chat", {}) if isinstance(update.get("message"), dict) else {}
+    can_cache = (type(update_id) is int and isinstance(sender, dict) and type(sender.get("id")) is int and
+                 isinstance(chat, dict) and type(chat.get("id")) is int and chat.get("id") == sender.get("id") and chat.get("type") == "private" and not sender.get("is_bot"))
+    if can_cache:
+        with engine._transaction() as db:
+            cached = db.execute("SELECT reply FROM deposit_chat_replies WHERE update_id=? AND user_id=?", (update_id, uid)).fetchone()
+            if cached:
+                return {"chat_id": int(uid), "text": cached[0]}
+    response = _reply(update, settings, engine)
+    if response and can_cache:
+        with engine._transaction() as db:
+            db.execute("INSERT INTO deposit_chat_replies(update_id,user_id,reply,created) VALUES (?,?,?,?) ON CONFLICT (update_id) DO NOTHING",
+                       (update_id, uid, response["text"], time.time()))
+    return response
+
+
+def _reply(update, settings, engine):
+    message = update.get("message", {})
+    if not isinstance(message, dict):
+        return None
+    chat, sender, text = message.get("chat", {}), message.get("from", {}), message.get("text")
+    if (not isinstance(chat, dict) or not isinstance(sender, dict) or chat.get("type") != "private" or
+            type(sender.get("id")) is not int or type(chat.get("id")) is not int or sender.get("id") != chat.get("id") or sender.get("is_bot") or not isinstance(text, str)):
+        return None
+    command = text.strip().split(maxsplit=1)[0].split("@")[0].lower() if text.strip() else ""
+    if settings.funds_mode != "manual":
+        return {"chat_id": chat["id"], "text": "Deposits are not enabled."} if command == "/deposit" else None
+    uid, now = str(sender["id"]), time.time()
+    if command not in ("/deposit", "/canceldeposit") and text.startswith("/"):
+        return None
+    wallet = Wallet(engine)
+    if command == "/deposit":
+        engine.register_user(uid, str(sender.get("first_name", "Player")))
+        with engine._transaction() as db:
+            if not wallet._instructions(db).strip():
+                return {"chat_id": chat["id"], "text": "The owner has not configured a receiving account yet."}
+            db.execute("INSERT INTO deposit_chats(user_id,step,request_key,expires) VALUES (?,'amount',?,?) "
+                       "ON CONFLICT (user_id) DO UPDATE SET step='amount',amount=NULL,sender_phone=NULL,request_key=excluded.request_key,expires=excluded.expires",
+                       (uid, uuid.uuid4().hex, now + 1800))
+        return {"chat_id": chat["id"], "text": "Enter the amount you will transfer in birr (for example 100). /canceldeposit cancels this conversation."}
+    with engine._transaction() as db:
+        state = db.execute("SELECT * FROM deposit_chats WHERE user_id=?", (uid,)).fetchone()
+        if command == "/canceldeposit":
+            db.execute("DELETE FROM deposit_chats WHERE user_id=?", (uid,))
+            return {"chat_id": chat["id"], "text": "Deposit conversation cancelled. Existing submitted requests are unchanged."}
+    if not state:
+        return None
+    if state["expires"] < now:
+        return {"chat_id": chat["id"], "text": "The deposit conversation expired. Start again with /deposit."}
+    try:
+        if state["step"] == "amount":
+            amount_value(text.strip())
+            with engine._transaction() as db:
+                db.execute("UPDATE deposit_chats SET step='phone',amount=? WHERE user_id=? AND request_key=? AND step='amount'", (text.strip(), uid, state["request_key"]))
+            answer = "Enter the payment sender's full Telebirr phone number (09… or 07…). The payer can be someone else."
+        elif state["step"] == "phone":
+            number = phone(text.strip())
+            with engine._transaction() as db:
+                db.execute("UPDATE deposit_chats SET step='message',sender_phone=? WHERE user_id=? AND request_key=? AND step='phone'", (number, uid, state["request_key"]))
+                instructions = wallet._instructions(db)
+            answer = f"Transfer {state['amount']} birr using these receiving details:\n\n{instructions}\n\nThen paste the full Telebirr confirmation SMS here. In automatic mode, a valid unused receipt credits the first player who submits it, including on the first deposit. Uncertain checks stay in admin review."
+        elif state["step"] == "message":
+            result = wallet.create(uid, "deposit", state["amount"], state["request_key"], message=text, sender_phone=state["sender_phone"])
+            with engine._transaction() as db:
+                db.execute("UPDATE deposit_chats SET step='done' WHERE user_id=? AND request_key=?", (uid, state["request_key"]))
+            answer = "Deposit credited. Open Bingo to see your balance." if result["status"] == "approved" else "Deposit saved for verification/admin review. Open Deposit in Bingo to see its status."
+        else:
+            answer = "Your deposit request is already saved. Check Deposit in Bingo, or use /deposit for a new transfer."
+    except (GameError, ReceiptError) as exc:
+        answer = str(exc) if isinstance(exc, GameError) else "Enter a full Ethiopian mobile number, for example 0912345678."
+    return {"chat_id": chat["id"], "text": answer}

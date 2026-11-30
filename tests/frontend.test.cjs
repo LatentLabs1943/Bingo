@@ -27,8 +27,9 @@ async function setup({manual = false, admin = false, owner = admin, seatLimit = 
     user:{name:"<img src=x onerror=alert(1)>", balance:"1000", automatic, is_admin:admin, is_owner:owner, telegram_id:"1234"},
   };
   let members = [{id:"300",name:"<img src=x>",active:true,source:"environment"}];
+  let verification = {mode:"manual",recipient_phone:"",recipient_name:""};
   const ownerData = () => ({owner:"1234",admins:members.filter(m => m.active).map(m => m.id),members, instructions:"Receiving account",
-    users_count:3, house:{manual:{fee:"20"},practice:{fee:"3"}},house_rounds:[],activity:[],
+    users_count:3, verification, house:{manual:{fee:"20"},practice:{fee:"3"}},house_rounds:[],activity:[],
     current_round:{id:roundId,phase:state.game.phase,reserved_cards:state.game.reserved.length,seat_limit:seatLimit,house_cut_percent:20}});
   const requests = [];
   w.HTMLDialogElement.prototype.showModal = function() { this.setAttribute("open", ""); };
@@ -47,8 +48,9 @@ async function setup({manual = false, admin = false, owner = admin, seatLimit = 
     }
     else if (url === "/api/wallet") value = {balance:"85",held:"15",payout_account:"Verified bank account",instructions:"Test receiving account", requests:[{kind:"deposit",amount:"100",status:"approved",created:Date.now()/1000,note:"<img src=x>",payment_reference:null}],ledger:[{amount:"-15",reason:"withdrawal_hold",created:Date.now()/1000}]};
     else if (url === "/api/admin/funding") value = {requests:[{id:"request-1",kind:"deposit",amount:"10",status:"pending",user_id:"200",account:"Private bank details",reference:"BANK-123"}]};
+    else if (url === "/api/wallet/deposits") value = {id:"request-2",kind:"deposit",status:"pending",evidence_type:"message",verification:"review"};
     else if (url === "/api/owner/settings") {
-      if (options.method === "PUT") { const body = JSON.parse(options.body); members = members.map(m => m.id === body.member ? {...m,active:!body.remove} : m); }
+      if (options.method === "PUT") { const body = JSON.parse(options.body); members = members.map(m => m.id === body.member ? {...m,active:!body.remove} : m); if (body.verification) verification = body.verification; }
       value = ownerData();
     }
     else if (url.startsWith("/api/owner/funding")) value = {requests:[],next_cursor:null};
@@ -211,14 +213,27 @@ test("manual wallets show real balances, withdrawal holds and safe request text"
   try {
     const d = app.w.document;
     assert.equal(d.querySelector(".demo-pill").textContent, "BIRR CREDITS");
-    d.getElementById("account-button").click(); await app.flush();
+    assert.equal(d.getElementById("account-button"), null);
+    d.getElementById("withdraw-button").click(); await app.flush();
+    assert.equal(d.getElementById("wallet-title").textContent, "Withdraw");
+    assert.equal(d.getElementById("withdrawal-section").hidden, false);
+    assert.equal(d.getElementById("deposit-section").hidden, true);
+    assert.equal(d.activeElement, d.getElementById("withdrawal-form").elements.namedItem("amount"));
     assert.equal(d.getElementById("account-telegram-id").textContent, "1234");
     assert.equal(d.getElementById("manual-wallet").hidden, false);
     assert.equal(d.getElementById("practice-account-note").hidden, true);
     assert.match(d.getElementById("wallet-summary").textContent, /85.*15/);
     assert.equal(d.getElementById("payout-account").textContent, "Verified bank account");
     assert.equal(d.querySelector("#wallet-requests img"), null);
+    assert.equal(d.getElementById("wallet-requests").textContent.includes("Deposit"), false);
     assert.match(d.getElementById("wallet-ledger").textContent, /Withdrawal reserved/);
+    d.querySelector("#wallet-dialog .dialog-close").click();
+    d.getElementById("deposit-button").click(); await app.flush();
+    assert.equal(d.getElementById("wallet-title").textContent, "Deposit");
+    assert.equal(d.getElementById("withdrawal-section").hidden, true);
+    assert.equal(d.getElementById("deposit-section").hidden, false);
+    assert.match(d.getElementById("wallet-requests").textContent, /Deposit/);
+    assert.equal(d.querySelector("#wallet-requests img"), null);
   } finally { app.close(); }
 });
 
@@ -258,13 +273,14 @@ test("funded seats require the card price and both Deposit shortcuts open the de
   try {
     const d = app.w.document;
     assert.equal(d.getElementById("deposit-button").hidden, false);
-    assert.equal(d.getElementById("account-button").hidden, false);
+    assert.equal(d.getElementById("withdraw-button").hidden, false);
     d.getElementById("deposit-button").click(); await app.flush();
-    assert.equal(d.getElementById("account-dialog").open, true);
-    assert.equal(d.getElementById("deposit-details").open, true);
-    assert.equal(d.activeElement, d.getElementById("deposit-form").elements.namedItem("amount"));
+    assert.equal(d.getElementById("wallet-dialog").open, true);
+    assert.equal(d.getElementById("deposit-section").hidden, false);
+    assert.equal(d.getElementById("withdrawal-section").hidden, true);
+    assert.equal(d.activeElement, d.getElementById("message-deposit-form").elements.namedItem("amount"));
     assert.match(d.querySelector('[data-wallet-i18n="conversion"]').textContent, /1 credit = 1 birr/);
-    d.querySelector("#account-dialog .dialog-close").click();
+    d.querySelector("#wallet-dialog .dialog-close").click();
     await app.setState(state => {state.user.balance="9.99";});
     d.querySelector('#number-board [data-focus="board-1"]').click(); await app.flush();
     assert.equal(d.getElementById("reserve-button").disabled, true);
@@ -274,9 +290,9 @@ test("funded seats require the card price and both Deposit shortcuts open the de
     assert.equal(d.getElementById("preview-deposit-button").hidden, false);
     d.getElementById("preview-deposit-button").click(); await app.flush();
     assert.equal(d.getElementById("preview-dialog").open, false);
-    assert.equal(d.getElementById("account-dialog").open, true);
-    assert.equal(d.getElementById("deposit-details").open, true);
-    d.querySelector("#account-dialog .dialog-close").click();
+    assert.equal(d.getElementById("wallet-dialog").open, true);
+    assert.equal(d.getElementById("deposit-section").hidden, false);
+    d.querySelector("#wallet-dialog .dialog-close").click();
     d.getElementById("language").click();
     assert.match(d.querySelector('[data-wallet-i18n="conversion"]').textContent, /ክሬዲት/);
     assert.equal(d.body.textContent.includes("ቶከን"), false);
@@ -387,5 +403,70 @@ test("losing staff access closes privileged views and clears cached private cont
     assert.equal(d.getElementById("admin-dialog").open, false);
     assert.equal(d.getElementById("funding-dialog").open, false);
     assert.equal(d.getElementById("funding-queue").textContent, "");
+  } finally { app.close(); }
+});
+
+test("message deposits submit text without an image and preserve retry keys", async () => {
+  const app = await setup({manual:true});
+  try {
+    const {w} = app, d = w.document;
+    d.getElementById("deposit-button").click(); await app.flush();
+    const form = d.getElementById("message-deposit-form");
+    form.elements.namedItem("amount").value = "250";
+    form.elements.namedItem("sender_phone").value = "0911111111";
+    form.elements.namedItem("message").value = "Synthetic Telebirr transaction number is TESTA12345.";
+    const fetch = w.fetch, bodies = [];
+    w.fetch = async (url, options) => {
+      if (url === "/api/wallet/deposits") {
+        bodies.push(JSON.parse(options.body));
+        if (bodies.length === 1) throw new Error("Temporary network failure");
+      }
+      return fetch(url, options);
+    };
+    const submit = () => form.dispatchEvent(new w.Event("submit", {bubbles:true,cancelable:true}));
+    submit(); await app.flush(); submit(); await app.flush();
+    assert.equal(bodies.length, 2);
+    assert.equal(bodies[0].key, bodies[1].key);
+    assert.equal(bodies[1].amount, "250");
+    assert.equal(bodies[1].sender_phone, "0911111111");
+    assert.match(bodies[1].message, /TESTA12345/);
+    assert.equal("receipt" in bodies[1], false);
+    assert.equal("reference" in bodies[1], false);
+    assert.equal(form.elements.namedItem("message").value, "");
+    assert.match(d.getElementById("wallet-status").textContent, /submitted/i);
+  } finally { app.close(); }
+});
+
+test("only the owner configures receipt checks and role loss clears receiving identifiers", async () => {
+  const app = await setup({manual:true,admin:true});
+  try {
+    const {w} = app, d = w.document;
+    d.getElementById("admin-button").click(); await app.flush();
+    d.getElementById("owner-button").click(); await app.flush();
+    const form = d.getElementById("verification-form");
+    assert.equal(form.elements.namedItem("mode").value, "manual");
+    form.elements.namedItem("mode").value = "check";
+    form.elements.namedItem("recipient_phone").value = "0922222222";
+    form.elements.namedItem("recipient_name").value = "Sample Receiver";
+    form.dispatchEvent(new w.Event("submit", {bubbles:true,cancelable:true})); await app.flush();
+    const saved = app.requests.filter(([url, options]) => url === "/api/owner/settings" && options.method === "PUT").at(-1);
+    assert.deepEqual(JSON.parse(saved[1].body), {verification:{mode:"check",recipient_phone:"0922222222",recipient_name:"Sample Receiver"}});
+    await app.setState(state => {state.user.is_owner=false;});
+    assert.equal(form.elements.namedItem("recipient_phone").value, "");
+    assert.equal(form.elements.namedItem("mode").value, "manual");
+    assert.equal(d.getElementById("owner-dialog").open, false);
+  } finally { app.close(); }
+});
+
+test("transaction-message evidence is rendered as text in the staff review queue", async () => {
+  const app = await setup({manual:true,admin:true});
+  try {
+    const {w} = app, d = w.document, fetch = w.fetch;
+    w.fetch = async (url, options) => url.endsWith("/receipt") ? {ok:true,json:async () => ({data_url:null,message:"<img src=x onerror=alert(1)> synthetic SMS",verification:"review"})} : fetch(url, options);
+    d.getElementById("funding-button").click(); await app.flush();
+    [...d.querySelectorAll("#funding-queue button")].find(button => /evidence/.test(button.textContent)).click(); await app.flush();
+    assert.match(d.querySelector("#funding-queue pre").textContent, /<img src=x/);
+    assert.equal(d.querySelector("#funding-queue img"), null);
+    assert.match(d.getElementById("funding-queue").textContent, /Admin review required/);
   } finally { app.close(); }
 });
