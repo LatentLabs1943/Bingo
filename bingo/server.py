@@ -16,7 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 
 from .auth import AuthError, Identity, telegram_identity
-from .bot import reply_for, telegram, TelegramError
+from .bot import reply_for, telegram, TelegramError, acknowledge_callback
 from .config import ROOT, Settings
 from .engine import Engine, GameError, HOUSE_CUT_PERCENT
 from .rules import rules_for
@@ -37,6 +37,7 @@ class Action(BaseModel):
 class TelegramUpdate(BaseModel):
     update_id: StrictInt = Field(ge=0)
     message: dict | None = None
+    callback_query: dict | None = None
 
 
 class RoomSettings(BaseModel):
@@ -240,6 +241,7 @@ def create_app(settings=None):
         if claimed == "busy":
             raise HTTPException(503, "This update is being processed. Retry shortly.")
         try:
+            acknowledge_callback(body.model_dump(exclude_none=True), settings, send=telegram)
             reply = reply_for(body.model_dump(exclude_none=True), settings, engine)
             if reply:
                 telegram(settings.bot_token, "sendMessage", reply, timeout=12)

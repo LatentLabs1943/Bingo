@@ -29,7 +29,7 @@ def setup(settings, *, check=False):
         configure_bot(settings)
         telegram(settings.bot_token, "setWebhook", {
             "url": target, "secret_token": settings.webhook_secret,
-            "allowed_updates": ["message"], "max_connections": 10,
+            "allowed_updates": ["message", "callback_query"], "max_connections": 10,
         })
     info = telegram(settings.bot_token, "getWebhookInfo", {})
     matches = info.get("url") == target

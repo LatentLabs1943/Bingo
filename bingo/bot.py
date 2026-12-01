@@ -7,7 +7,6 @@ from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
 from .config import Settings
-from .rules import rules_for
 
 logger = logging.getLogger("bingo.bot")
 
@@ -33,36 +32,21 @@ def telegram(token, method, data, timeout=40):
 
 
 def reply_for(update, settings, engine=None):
-    """Build a reply for polling or webhook delivery, without sending it."""
-    if engine is not None:
-        from .deposit_chat import reply
-        response = reply(update, settings, engine)
-        if response:
-            return response
-    message = update.get("message")
-    if not isinstance(message, dict):
-        return None
-    chat, text = message.get("chat", {}), message.get("text", "")
-    if not isinstance(chat, dict) or chat.get("type") != "private" or type(chat.get("id")) is not int:
-        return None
-    if not isinstance(text, str):
-        return None
-    command = text.split(maxsplit=1)[0].split("@")[0].lower() if text.strip() else ""
-    if command not in ("/start", "/play", "/rules", "/help"):
-        return None
-    sender = message.get("from", {})
-    language = sender.get("language_code", "") if isinstance(sender, dict) else ""
-    amharic = isinstance(language, str) and language.startswith("am")
-    if command == "/rules":
-        answer = rules_for(settings, "am" if amharic else "en")
-    else:
-        answer = ("እንኳን ወደ ቢንጎ በደህና መጡ! 🎱\nእስከ 2 ካርዶች ይምረጡ።\n\n"
-                  if amharic else "Welcome to Bingo! 🎱\nChoose up to 2 cards, follow the calls, and complete a winning pattern.\n\n")
-        answer += ("1 credit = 1 birr · Deposits are verified before crediting.\n/deposit — Send a Telebirr confirmation message\n/rules — How to play"
-                   if settings.funds_mode == "manual" else "Demo credits only · No deposits or cash prizes.\n/rules — How to play")
-    return {"chat_id": chat["id"], "text": answer,
-            "reply_markup": {"inline_keyboard": [[{"text": "🎱 Play Bingo / ይጫወቱ",
-                "web_app": {"url": settings.webapp_url}}]]}}
+    """Build native Telegram menu responses without sending messages."""
+    from .telegram_menu import reply_for as native_reply
+    return native_reply(update, settings, engine)
+
+
+def acknowledge_callback(update, settings, *, send=None):
+    """Dismiss Telegram's button spinner; stale callbacks must not block replies."""
+    from .telegram_menu import callback_id
+    send = send or telegram
+    identifier = callback_id(update)
+    if identifier:
+        try:
+            send(settings.bot_token, "answerCallbackQuery", {"callback_query_id": identifier}, timeout=4)
+        except TelegramError:
+            logger.warning("Could not acknowledge Telegram button; continuing with its reply.")
 
 
 def configure_bot(settings):
@@ -70,9 +54,14 @@ def configure_bot(settings):
     telegram(settings.bot_token, "setMyCommands", {"commands": [
         {"command": "start", "description": "Open Bingo / ቢንጎ ይጫወቱ"},
         {"command": "play", "description": "Choose your cards"},
+        {"command": "register", "description": "Register your Telegram account"},
+        {"command": "balance", "description": "Check your credit balance"},
+        {"command": "menu", "description": "Show the button menu"},
+        {"command": "support", "description": "Contact info"},
         {"command": "rules", "description": "Game rules / የጨዋታ ህጎች"},
         {"command": "help", "description": "How to play"},
-    ] + ([{"command": "deposit", "description": "Deposit using a Telebirr confirmation message"}] if settings.funds_mode == "manual" else [])})
+    ] + ([{"command": "deposit", "description": "Deposit using a Telebirr confirmation message"},
+          {"command": "withdraw", "description": "Open the withdrawal form"}] if settings.funds_mode == "manual" else [])})
     telegram(settings.bot_token, "setChatMenuButton", {"menu_button": {
         "type": "web_app", "text": "Play Bingo", "web_app": {"url": settings.webapp_url}}})
 
@@ -89,14 +78,15 @@ def run():
         raise SystemExit("This bot has a webhook. Remove it before using the polling launcher.")
     configure_bot(settings)
     from .engine import Engine
-    engine = Engine(settings) if settings.funds_mode == "manual" else None
+    engine = Engine(settings)
     offset = 0
-    logger.info("Bot launcher is listening. Credits are for demonstration only.")
+    logger.info("Bot launcher is listening. Funding mode: %s.", settings.funds_mode)
     while True:
         try:
             updates = telegram(token, "getUpdates", {"offset": offset, "timeout": 30,
-                                                      "allowed_updates": ["message"]})
+                                                      "allowed_updates": ["message", "callback_query"]})
             for update in updates:
+                acknowledge_callback(update, settings)
                 reply = reply_for(update, settings, engine)
                 if reply:
                     telegram(token, "sendMessage", reply)

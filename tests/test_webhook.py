@@ -19,7 +19,7 @@ TOKEN = "123456:unit-test-not-a-real-token"
 
 def update(update_id=1, text="/start", language="en"):
     return {"update_id": update_id, "message": {"chat": {"id": 1234, "type": "private"},
-                                              "from": {"language_code": language}, "text": text}}
+                                              "from": {"id": 1234, "language_code": language}, "text": text}}
 
 
 class WebhookTests(unittest.TestCase):
@@ -117,6 +117,7 @@ class WebhookTests(unittest.TestCase):
         payload = call.call_args_list[0].args[2]
         self.assertEqual(payload["secret_token"], SECRET)
         self.assertNotIn("drop_pending_updates", payload)
+        self.assertEqual(payload["allowed_updates"], ["message", "callback_query"])
 
     @patch("bingo.setup_webhook.telegram")
     @patch("bingo.setup_webhook.urlopen", side_effect=OSError("unreachable"))
