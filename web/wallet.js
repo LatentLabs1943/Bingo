@@ -85,6 +85,7 @@
   window.addEventListener("bingo:languagechange", translate); translate();
   let user = null;
   let walletView = "withdrawal";
+  let telegramViewOpened = false;
   window.addEventListener("bingo:state", event => {
     const previous = user;
     user = event.detail.user;
@@ -94,6 +95,11 @@
     el("owner-button").hidden = !user.is_owner;
     el("funding-button").hidden = !user.is_admin || config?.funds_mode !== "manual";
     el("deposit-button").hidden = config?.funds_mode !== "manual";
+    if (!telegramViewOpened) {
+      telegramViewOpened = true;
+      const view = new URLSearchParams(location.search).get("view");
+      if (config?.funds_mode === "manual" && view === "withdrawal") openWallet("withdrawal");
+    }
     if (previous?.is_admin && !user.is_admin) {
       if (el("funding-dialog").open) el("funding-dialog").close();
       el("funding-queue").replaceChildren(); el("funding-status").textContent = "";

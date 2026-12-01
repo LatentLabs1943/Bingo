@@ -15,8 +15,8 @@ const walletScript = fs.readFileSync(path.join(root, "web/wallet.js"), "utf8");
 const roundId = "a".repeat(32);
 const cells = [1,16,31,46,61,2,17,32,47,62,3,18,0,48,63,4,19,34,49,64,5,20,35,50,65];
 
-async function setup({manual = false, admin = false, owner = admin, seatLimit = 20, automatic = true} = {}) {
-  const dom = new JSDOM(markup, {url: "http://localhost:8000", runScripts: "outside-only", pretendToBeVisual: true});
+async function setup({manual = false, admin = false, owner = admin, seatLimit = 20, automatic = true, telegramView = ""} = {}) {
+  const dom = new JSDOM(markup, {url: "http://localhost:8000/?view=" + encodeURIComponent(telegramView), runScripts: "outside-only", pretendToBeVisual: true});
   const w = dom.window;
   if (process.env.BINGO_TEST_THEME) w.localStorage.setItem("bingo-theme", process.env.BINGO_TEST_THEME);
   let state = {
@@ -87,6 +87,19 @@ async function setup({manual = false, admin = false, owner = admin, seatLimit = 
   return {w, requests, flush, close:() => dom.window.close(),
     setState: async (mutate) => { mutate(state); await w.__refreshForTest(); await flush(); }};
 }
+
+test("Telegram Withdraw opens its form once after authentication", async () => {
+  const app = await setup({manual:true, telegramView:"withdrawal"});
+  try {
+    const d = app.w.document;
+    assert.equal(d.getElementById("wallet-dialog").open, true);
+    assert.equal(d.getElementById("withdrawal-section").hidden, false);
+    assert.equal(d.getElementById("deposit-section").hidden, true);
+    d.getElementById("wallet-dialog").close();
+    await app.setState(state => { state.user.balance = "80"; });
+    assert.equal(d.getElementById("wallet-dialog").open, false);
+  } finally { app.close(); }
+});
 
 test("600-card navigation, preview, reservation, release, and safe player names", async () => {
   const app = await setup({seatLimit:600});

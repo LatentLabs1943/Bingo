@@ -110,7 +110,9 @@ PostgreSQL transactions use a shared advisory lock for the single room. Card lim
    .\.venv\Scripts\python.exe -m bingo.bot
    ```
 
-5. Send `/start` in a **private chat** with the bot and press **Play Bingo**. The launcher also installs the bot menu button and `/play`, `/rules`, and `/help` commands. `/rules` follows the user's Telegram language; the Mini App has its own English/Amharic switch.
+5. Send `/start` in a **private chat** with the bot. The welcome message has Telegram inline buttons in two columns: Play / Register, Check Balance / Deposit, Contact Info / Instructions, then Withdraw. Deposit and Withdraw appear when manual funding is enabled. Contact Info opens `@Cbhapspie`. Play opens the signed Mini App, and Withdraw opens its withdrawal form directly. Register is idempotent and never adds funded credits. Check Balance reads the player's own wallet, including held withdrawals, separately from practice credits. Instructions and button labels follow the user's Telegram language.
+
+Button presses use Telegram `callback_query` updates, acknowledged with `answerCallbackQuery`. Both polling and webhook modes handle these updates. After deploying this change, run the webhook setup command once so Telegram delivers `message` and `callback_query` events. Deposit reuses the existing durable amount → payer phone → confirmation message flow; its prompts include native Cancel deposit and Menu buttons. This implementation runs inside Telegram.
 
 In this mode the bot uses long polling, so it needs outbound HTTPS but no separate webhook endpoint. If a webhook is already configured, the launcher exits with instructions rather than silently replacing it. The bot only launches the game; gameplay is synchronized through the shared backend. The Vercel mode above uses webhooks instead.
 
