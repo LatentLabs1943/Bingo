@@ -58,8 +58,8 @@
     }
   };
   Object.assign(words.en, {
-    senderPhone:"Payment sender's Telebirr number", transactionMessage:"Paste the full Telebirr confirmation message", submitMessage:"Submit transaction message",
-    screenshotAlternative:"Or submit a screenshot for review", messageHint:"Transfer to the receiving account above, then paste the confirmation. The payer can be someone else. In automatic mode, valid unused receipts credit immediately, including first deposits. Uncertain checks need admin review.",
+    senderPhone:"Payment sender's Telebirr number", transactionMessage:"Transaction ID, receipt link or confirmation message", submitMessage:"Verify deposit",
+    screenshotAlternative:"Or submit a screenshot for review", messageHint:"Only the transaction ID is read from your message. The amount and payment details come from the official Telebirr receipt; service fees are excluded. Confirm the payer's full phone number so its visible receipt digits can be checked. Your registered phone is prefilled, and the payer can be someone else.",
     verificationSettings:"Receiving Telebirr account and receipt checks", checkMode:"Verification mode", modeManual:"Manual review", modeCheck:"Trial checks — admin approves", modeAutomatic:"Automatic for valid unused receipts",
     recipientPhone:"Full receiving Telebirr number", recipientName:"Receiving name exactly as on receipts", saveChecks:"Save receiving account and checks",
     receivingSetupHint:"Saving the receiving name and full Telebirr number also sets up deposits. Separate transfer instructions are optional when these details are saved.",
@@ -71,8 +71,8 @@
     conversion:"1 credit = 1 birr. Deposits are verified before credits are added; withdrawals are reviewed manually.", viewReceipt:"View payment evidence",
   });
   Object.assign(words.am, {
-    senderPhone:"የክፍያው ላኪ ቴሌብር ቁጥር", transactionMessage:"ሙሉ የቴሌብር ማረጋገጫ መልዕክት ይለጥፉ", submitMessage:"የዝውውር መልዕክት ላክ",
-    screenshotAlternative:"ወይም ለግምገማ ምስል ይላኩ", messageHint:"ከላይ ወዳለው ሂሳብ ከላኩ በኋላ ማረጋገጫውን ይለጥፉ። ከፋዩ ሌላ ሰው ሊሆን ይችላል። በራስ ሰር ሁኔታ ያልተጠቀሙ ትክክለኛ ደረሰኞች ወዲያውኑ ክሬዲት ይጨምራሉ። ያልተረጋገጡ ዝውውሮች በአስተዳዳሪ ይገመገማሉ።",
+    senderPhone:"የክፍያው ላኪ ቴሌብር ቁጥር", transactionMessage:"የዝውውር ቁጥር፣ የደረሰኝ አገናኝ ወይም ማረጋገጫ መልዕክት", submitMessage:"ገቢውን አረጋግጥ",
+    screenshotAlternative:"ወይም ለግምገማ ምስል ይላኩ", messageHint:"ከመልዕክቱ የዝውውር ቁጥሩ ብቻ ይወሰዳል። መጠኑ እና የክፍያው መረጃ ከትክክለኛው የቴሌብር ደረሰኝ ይነበባሉ፤ የአገልግሎት ክፍያ አይጨመርም። የላኪውን ሙሉ ስልክ ቁጥር ያረጋግጡ። የተመዘገበው ስልክዎ ይሞላል፤ ሌላ ከፋይም ሊሆን ይችላል።",
     verificationSettings:"የመቀበያ ቴሌብር ሂሳብ እና ደረሰኝ ማረጋገጫ", checkMode:"የማረጋገጫ ሁኔታ", modeManual:"በአስተዳዳሪ ግምገማ", modeCheck:"የሙከራ ማረጋገጫ — አስተዳዳሪ ያጸድቃል", modeAutomatic:"ለትክክለኛ ያልተጠቀሙ ደረሰኞች በራስ ሰር",
     recipientPhone:"ሙሉ የተቀባይ ቴሌብር ቁጥር", recipientName:"በደረሰኝ ላይ ያለው የተቀባይ ስም", saveChecks:"ሂሳቡን እና ማረጋገጫውን አስቀምጥ",
     receivingSetupHint:"የተቀባዩን ስም እና ሙሉ የቴሌብር ቁጥር ሲያስቀምጡ ገቢ መቀበል ይቻላል። እነዚህ ከተቀመጡ የተለየ የዝውውር መመሪያ አስፈላጊ አይደለም።",
@@ -166,6 +166,8 @@
     el("deposit-instructions").textContent = data.instructions || tr("noInstructions");
     el("deposit-form").querySelector("button[type=submit]").disabled = !data.instructions;
     el("message-deposit-form").querySelector("button[type=submit]").disabled = !data.instructions;
+    const senderPhone = el("message-deposit-form").elements.namedItem("sender_phone");
+    if (!senderPhone.value && data.registered_phone) senderPhone.value = "+" + data.registered_phone;
     el("payout-account").textContent = data.payout_account || tr("noAccount");
     el("withdrawal-form").querySelector("button[type=submit]").disabled = !data.payout_account;
     listRequests(el("wallet-requests"), data.requests.filter(request => request.kind === walletView));
@@ -187,7 +189,7 @@
     if (manual) {
       try {
         await refreshWallet();
-        el(view === "deposit" ? "message-deposit-form" : "withdrawal-form").elements.namedItem("amount").focus();
+        el(view === "deposit" ? "message-deposit-form" : "withdrawal-form").elements.namedItem(view === "deposit" ? "sender_phone" : "amount").focus();
       } catch (error) { el("wallet-status").textContent = describeError(error); }
     }
   }

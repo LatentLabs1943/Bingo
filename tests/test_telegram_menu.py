@@ -45,18 +45,18 @@ class NativeMenuTests(unittest.TestCase):
     def test_register_button_is_idempotent_and_never_adds_funded_credits(self):
         for i in range(2):
             response = reply_for(callback("register", uid=400, update_id=9100+i), self.settings, self.engine)
-            self.assertIn("registered", response["text"])
+            self.assertIn("full phone number", response["text"])
         self.assertEqual(self.wallet.state("400")["balance"], "0")
         with self.engine._transaction() as db:
             self.assertEqual(db.execute("SELECT COUNT(*) FROM ledger WHERE user_id='400' AND reason='welcome'").fetchone()[0], 1)
 
     def test_buttons_route_around_deposit_draft_and_cancel_after_restart(self):
         start = reply_for(callback("deposit"), self.settings, self.engine)
-        self.assertIn("amount", start["text"])
+        self.assertIn("phone", start["text"])
         self.assertEqual(start["reply_markup"]["inline_keyboard"][0][0]["callback_data"], "b:cancel")
         reply_for(callback("balance", update_id=9101), self.settings, self.engine)
         with self.engine._transaction() as db:
-            self.assertEqual(db.execute("SELECT step FROM deposit_chats WHERE user_id='200'").fetchone()[0], "amount")
+            self.assertEqual(db.execute("SELECT step FROM deposit_chats WHERE user_id='200'").fetchone()[0], "phone")
         cancelled = reply_for(callback("cancel", update_id=9102), self.settings, Engine(self.settings))
         self.assertIn("cancelled", cancelled["text"])
         with self.engine._transaction() as db:
@@ -87,7 +87,7 @@ class NativeWebhookTests(unittest.TestCase):
         self.assertEqual(self.deliver(body).status_code, 200)
         self.assertEqual(self.deliver(body).status_code, 200)
         self.assertEqual([call.args[1] for call in send.call_args_list], ["answerCallbackQuery", "sendMessage"])
-        self.assertIn("registered", send.call_args_list[-1].args[2]["text"])
+        self.assertIn("full phone number", send.call_args_list[-1].args[2]["text"])
 
     @patch("bingo.server.telegram")
     def test_unknown_callbacks_are_acknowledged_without_exposing_data(self, send):

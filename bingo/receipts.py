@@ -60,8 +60,10 @@ def phone_match(displayed, expected, *, suffix_only=False):
 
 
 def message_reference(message):
-    if not isinstance(message, str) or not 10 <= len(message) <= 6000:
+    if not isinstance(message, str) or not 8 <= len(message.strip()) <= 6000:
         raise ReceiptError("invalid_message")
+    if re.fullmatch(r"[A-Za-z0-9]{8,24}", message.strip()):
+        return message.strip().upper()
     refs = set()
     for url in re.findall(r"https?://[^\s<>\"']+", message):
         try:
@@ -187,6 +189,15 @@ def parse_receipt(html):
     return fields
 
 
+def settled_amount(fields):
+    """Read the actual transferred amount, excluding service fees and VAT."""
+    value = fields.get("amount", "").replace(",", "").strip()
+    match = re.fullmatch(r"(?:ETB\s*([0-9]+(?:\.[0-9]{1,2})?)|([0-9]+(?:\.[0-9]{1,2})?)\s*(?:Birr|ETB))", value, re.I)
+    if not match or not 0 < Fraction(match[1] or match[2]) <= 1000000:
+        raise ReceiptError("amount_or_currency_mismatch")
+    return match[1] or match[2]
+
+
 def check_receipt(fields, reference, amount, sender_phone, recipient, now):
     """Apply the owner's receiver-name/last-four policy to bank-issued data."""
     if fields.get("reference", "").upper() != reference:
@@ -201,15 +212,13 @@ def check_receipt(fields, reference, amount, sender_phone, recipient, now):
     receiver_match = phone_match(fields.get("receiver_phone"), recipient["recipient_phone"], suffix_only=True)
     if not receiver_match:
         raise ReceiptError("recipient_mismatch")
-    sender_match = phone_match(fields.get("payer_phone"), sender_phone)
+    sender_match = phone_match(fields.get("payer_phone"), sender_phone, suffix_only=True)
     if not sender_match:
         raise ReceiptError("sender_mismatch")
     sender_name = account_name(fields.get("payer_name"))
-    if sender_match == "name_and_mask" and not sender_name:
+    if sender_match == "name_and_last_four" and not sender_name:
         raise ReceiptError("sender_name_required")
-    value = fields.get("amount", "").replace(",", "").strip()
-    match = re.fullmatch(r"(?:ETB\s*([0-9]+(?:\.[0-9]{1,2})?)|([0-9]+(?:\.[0-9]{1,2})?)\s*(?:Birr|ETB))", value, re.I)
-    if not match or Fraction(match[1] or match[2]) != Fraction(amount):
+    if Fraction(settled_amount(fields)) != Fraction(amount):
         raise ReceiptError("amount_or_currency_mismatch")
     paid = None
     for fmt in ("%d-%m-%Y %H:%M:%S", "%d/%m/%Y %H:%M:%S", "%Y-%m-%d %H:%M:%S"):

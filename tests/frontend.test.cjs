@@ -46,7 +46,7 @@ async function setup({manual = false, admin = false, owner = admin, seatLimit = 
       value = {version:1, can_edit_price:state.user.is_owner, settings:{seat_limit:20,min_players:2,registration_seconds:60,call_interval_seconds:6,result_seconds:20,...(state.user.is_owner ? {entry_credits:10} : {}),draw_mode:"full_75"}};
       if (options.method === "PUT") value = {...value, version:2, applies:"next_round"};
     }
-    else if (url === "/api/wallet") value = {balance:"85",held:"15",payout_account:"Verified bank account",instructions:"Test receiving account", requests:[{kind:"deposit",amount:"100",status:"approved",created:Date.now()/1000,note:"<img src=x>",payment_reference:null}],ledger:[{amount:"-15",reason:"withdrawal_hold",created:Date.now()/1000}]};
+    else if (url === "/api/wallet") value = {balance:"85",held:"15",registered_phone:"251911111111",payout_account:"Verified bank account",instructions:"Test receiving account", requests:[{kind:"deposit",amount:"100",status:"approved",created:Date.now()/1000,note:"<img src=x>",payment_reference:null}],ledger:[{amount:"-15",reason:"withdrawal_hold",created:Date.now()/1000}]};
     else if (url === "/api/admin/funding") value = {requests:[{id:"request-1",kind:"deposit",amount:"10",status:"pending",user_id:"200",account:"Private bank details",reference:"BANK-123"}]};
     else if (url === "/api/wallet/deposits") value = {id:"request-2",kind:"deposit",status:"pending",evidence_type:"message",verification:"review"};
     else if (url === "/api/owner/settings") {
@@ -291,7 +291,7 @@ test("funded seats require the card price and both Deposit shortcuts open the de
     assert.equal(d.getElementById("wallet-dialog").open, true);
     assert.equal(d.getElementById("deposit-section").hidden, false);
     assert.equal(d.getElementById("withdrawal-section").hidden, true);
-    assert.equal(d.activeElement, d.getElementById("message-deposit-form").elements.namedItem("amount"));
+    assert.equal(d.activeElement, d.getElementById("message-deposit-form").elements.namedItem("sender_phone"));
     assert.match(d.querySelector('[data-wallet-i18n="conversion"]').textContent, /1 credit = 1 birr/);
     d.querySelector("#wallet-dialog .dialog-close").click();
     await app.setState(state => {state.user.balance="9.99";});
@@ -425,7 +425,8 @@ test("message deposits submit text without an image and preserve retry keys", as
     const {w} = app, d = w.document;
     d.getElementById("deposit-button").click(); await app.flush();
     const form = d.getElementById("message-deposit-form");
-    form.elements.namedItem("amount").value = "250";
+    assert.equal(form.elements.namedItem("amount"), null);
+    assert.equal(form.elements.namedItem("sender_phone").value, "+251911111111");
     form.elements.namedItem("sender_phone").value = "0911111111";
     form.elements.namedItem("message").value = "Synthetic Telebirr transaction number is TESTA12345.";
     const fetch = w.fetch, bodies = [];
@@ -440,7 +441,7 @@ test("message deposits submit text without an image and preserve retry keys", as
     submit(); await app.flush(); submit(); await app.flush();
     assert.equal(bodies.length, 2);
     assert.equal(bodies[0].key, bodies[1].key);
-    assert.equal(bodies[1].amount, "250");
+    assert.equal("amount" in bodies[1], false);
     assert.equal(bodies[1].sender_phone, "0911111111");
     assert.match(bodies[1].message, /TESTA12345/);
     assert.equal("receipt" in bodies[1], false);

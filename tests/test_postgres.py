@@ -9,7 +9,7 @@ from dataclasses import replace
 from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
 
 from bingo.config import Settings
-from tests import test_api, test_engine, test_room_controls, test_wallet, test_owner_and_fees, test_receipts
+from tests import test_api, test_engine, test_room_controls, test_wallet, test_owner_and_fees, test_receipts, test_reference_deposits
 
 
 def postgres_settings(case, path):
@@ -70,6 +70,14 @@ class PostgresOwnerFeeTests(test_owner_and_fees.OwnerFeeTests):
 
 @unittest.skipUnless(os.getenv("TEST_DATABASE_URL"), "Set TEST_DATABASE_URL to run PostgreSQL integration tests")
 class PostgresMessageDepositTests(test_receipts.MessageDepositTests):
+    def make_settings(self, path):
+        return replace(postgres_settings(self, path), demo_mode=False, bot_token=test_api.TOKEN,
+                       owner_telegram_id="1234", funds_mode="manual", webhook_secret="test_secret_" + "x" * 32,
+                       webapp_url="https://bingo.example.test", deposit_instructions="Test Telebirr account 0922222222")
+
+
+@unittest.skipUnless(os.getenv("TEST_DATABASE_URL"), "Set TEST_DATABASE_URL to run PostgreSQL integration tests")
+class PostgresReferenceDepositTests(test_reference_deposits.ReferenceDepositTests):
     def make_settings(self, path):
         return replace(postgres_settings(self, path), demo_mode=False, bot_token=test_api.TOKEN,
                        owner_telegram_id="1234", funds_mode="manual", webhook_secret="test_secret_" + "x" * 32,

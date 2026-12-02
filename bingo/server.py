@@ -54,12 +54,12 @@ class RoomSettings(BaseModel):
 
 class DepositRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    amount: str = Field(max_length=10)
+    amount: str | None = Field(default=None, max_length=10)
     key: str = Field(min_length=16, max_length=64)
     reference: str | None = Field(default=None, min_length=4, max_length=100)
     account: str | None = Field(default=None, min_length=5, max_length=300)
     receipt: str | None = Field(default=None, max_length=1400000)
-    message: str | None = Field(default=None, min_length=10, max_length=6000)
+    message: str | None = Field(default=None, min_length=8, max_length=6000)
     sender_phone: str | None = Field(default=None, max_length=25)
 
 
@@ -67,6 +67,11 @@ class WithdrawalRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     amount: str = Field(max_length=10)
     key: str = Field(min_length=16, max_length=64)
+
+
+class ProfileUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    phone: str = Field(min_length=10, max_length=25)
 
 
 class FundingReview(BaseModel):
@@ -280,8 +285,23 @@ def create_app(settings=None):
     def wallet_state(user=Depends(identity)):
         return wallet.state(user.id)
 
+    @app.get("/api/profile")
+    def profile(user=Depends(identity)):
+        from .profiles import Profiles
+        return Profiles(engine).state(user.id)
+
+    @app.put("/api/profile")
+    def update_profile(body: ProfileUpdate, user=Depends(identity)):
+        from .profiles import Profiles
+        engine.register_user(user.id, user.name)
+        return Profiles(engine).save(user.id, body.phone)
+
     @app.post("/api/wallet/deposits")
     def deposit(body: DepositRequest, user=Depends(identity)):
+        if body.message is not None:
+            if body.receipt is not None or body.account is not None or body.reference is not None:
+                raise GameError("Choose a transaction ID/message or a screenshot, not both.", "invalid_message")
+            return wallet.deposit_from_reference(user.id, body.message, body.sender_phone, body.key)
         return wallet.create(user.id, "deposit", **body.model_dump())
 
     @app.post("/api/wallet/deposits/{request_id}/verify")

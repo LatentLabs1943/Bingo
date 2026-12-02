@@ -7,7 +7,8 @@ from .wallet import Wallet
 
 CONTACT_URL = "https://t.me/Cbhapspie"
 ACTIONS = {"b:register": "/register", "b:balance": "/balance", "b:deposit": "/deposit",
-           "b:rules": "/rules", "b:menu": "/menu", "b:cancel": "/canceldeposit"}
+           "b:rules": "/rules", "b:menu": "/menu", "b:cancel": "/canceldeposit",
+           "b:use_phone": "/depositphone", "b:cancel_register": "/cancelregistration"}
 
 
 def callback_id(update):
@@ -54,10 +55,13 @@ def menu(settings, amharic=False):
     return {"inline_keyboard": rows}
 
 
-def deposit_buttons(amharic=False):
-    return {"inline_keyboard": [[
+def deposit_buttons(amharic=False, saved_phone=False):
+    rows = [[
         {"text": "✖️ ሰርዝ" if amharic else "✖️ Cancel deposit", "callback_data": "b:cancel"},
-        {"text": "🏠 ምናሌ" if amharic else "🏠 Menu", "callback_data": "b:menu"}]]}
+        {"text": "🏠 ምናሌ" if amharic else "🏠 Menu", "callback_data": "b:menu"}]]
+    if saved_phone:
+        rows.insert(0, [{"text": "የተመዘገበውን ስልኬን ተጠቀም" if amharic else "Use my registered phone", "callback_data": "b:use_phone"}])
+    return {"inline_keyboard": rows}
 
 
 def credits(value):
@@ -74,7 +78,12 @@ def reply_for(update, settings, engine=None):
     chat, sender, text = message.get("chat"), message.get("from"), message.get("text")
     if (not isinstance(chat, dict) or not isinstance(sender, dict) or chat.get("type") != "private" or
             type(chat.get("id")) is not int or type(sender.get("id")) is not int or
-            chat["id"] <= 0 or chat["id"] != sender["id"] or sender.get("is_bot") or not isinstance(text, str)):
+            chat["id"] <= 0 or chat["id"] != sender["id"] or sender.get("is_bot")):
+        return None
+    if text is None and isinstance(message.get("contact"), dict):
+        text = ""
+        message["text"] = text
+    if not isinstance(text, str):
         return None
     parts = text.strip().split(maxsplit=1)
     command = parts[0].split("@")[0].lower() if parts else ""
@@ -82,6 +91,21 @@ def reply_for(update, settings, engine=None):
     am = isinstance(language, str) and language.startswith("am")
     uid = str(sender["id"])
     markup = menu(settings, am)
+    if engine is not None and (command in ("/register", "/cancelregistration") or not command.startswith("/")):
+        from .profiles import chat_reply, Profiles
+        response = chat_reply(routed, engine)
+        if response:
+            with engine._transaction() as db:
+                registration = db.execute("SELECT expires FROM registration_chats WHERE user_id=?", (uid,)).fetchone()
+                draft = db.execute("SELECT step,expires FROM deposit_chats WHERE user_id=?", (uid,)).fetchone()
+            import time
+            if registration and registration[0] >= time.time():
+                response["reply_markup"] = {"inline_keyboard": [[{"text": "Cancel registration", "callback_data": "b:cancel_register"}]]}
+            elif draft and draft["step"] != "done" and draft["expires"] >= time.time():
+                response["reply_markup"] = deposit_buttons(am, draft["step"] == "phone" and Profiles(engine).state(uid)["registered"])
+            else:
+                response["reply_markup"] = markup
+            return response
     # Buttons become slash commands before the existing durable deposit flow.
     # Navigation must never be interpreted as an amount, phone, or receipt.
     if command not in ("/start", "/menu", "/play", "/register", "/balance", "/withdraw", "/rules", "/help", "/support"):
@@ -94,7 +118,8 @@ def reply_for(update, settings, engine=None):
                 row = db.execute("SELECT step,expires FROM deposit_chats WHERE user_id=?", (uid,)).fetchone()
             import time
             active = row and row["step"] != "done" and row["expires"] >= time.time()
-            response["reply_markup"] = deposit_buttons(am) if active else markup
+            from .profiles import Profiles
+            response["reply_markup"] = deposit_buttons(am, row["step"] == "phone" and Profiles(engine).state(uid)["registered"]) if active else markup
         return response
     if engine is not None:
         engine.register_user(uid, str(sender.get("first_name") or "Player"))
