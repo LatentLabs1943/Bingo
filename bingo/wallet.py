@@ -54,7 +54,20 @@ class Wallet:
 
     def _instructions(self, db):
         row = db.execute("SELECT value FROM metadata WHERE key='deposit_instructions'").fetchone()
-        return row[0] if row else self.settings.deposit_instructions
+        instructions = (row[0] if row else self.settings.deposit_instructions).strip()
+        if instructions:
+            return instructions
+        # A saved Telebirr name and phone also define a deposit destination.
+        # Resolve them on each read, including accounts saved before this fix.
+        account = self._verification_settings(db)
+        name, number = account.get("recipient_name", "").strip(), account.get("recipient_phone", "")
+        if name and number:
+            try:
+                number = receipts.phone(number)
+            except receipts.ReceiptError:
+                return ""
+            return f"Telebirr\nAccount name: {name}\nPhone: +{number}"
+        return ""
 
     def members(self, uid):
         self._owner(uid)

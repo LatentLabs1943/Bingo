@@ -60,8 +60,9 @@
   Object.assign(words.en, {
     senderPhone:"Payment sender's Telebirr number", transactionMessage:"Paste the full Telebirr confirmation message", submitMessage:"Submit transaction message",
     screenshotAlternative:"Or submit a screenshot for review", messageHint:"Transfer to the receiving account above, then paste the confirmation. The payer can be someone else. In automatic mode, valid unused receipts credit immediately, including first deposits. Uncertain checks need admin review.",
-    verificationSettings:"Telebirr receipt checks", checkMode:"Verification mode", modeManual:"Manual review", modeCheck:"Trial checks — admin approves", modeAutomatic:"Automatic for valid unused receipts",
-    recipientPhone:"Full receiving Telebirr number", recipientName:"Receiving name exactly as on receipts", saveChecks:"Save receipt checks",
+    verificationSettings:"Receiving Telebirr account and receipt checks", checkMode:"Verification mode", modeManual:"Manual review", modeCheck:"Trial checks — admin approves", modeAutomatic:"Automatic for valid unused receipts",
+    recipientPhone:"Full receiving Telebirr number", recipientName:"Receiving name exactly as on receipts", saveChecks:"Save receiving account and checks",
+    receivingSetupHint:"Saving the receiving name and full Telebirr number also sets up deposits. Separate transfer instructions are optional when these details are saved.",
     checkHint:"Trial checks do not add credits. Automatic mode credits the first player who submits a valid unused receipt, including their first deposit. It checks the receiving name and last four digits, amount, completed status, date, reference and supplied payer details. No prior sender approval is required.",
     check_pending:"Waiting for review", check_checking:"Checking bank receipt", check_verified:"Bank details match — awaiting admin approval", check_review:"Admin review required", recheck:"Retry bank check", depositCredited:"Deposit credited.",
     reason_lookup_unavailable:"The bank receipt could not be reached. An admin must verify the transfer.", reason_masked_or_missing_accounts:"The receipt does not show enough matching account details.",
@@ -72,8 +73,9 @@
   Object.assign(words.am, {
     senderPhone:"የክፍያው ላኪ ቴሌብር ቁጥር", transactionMessage:"ሙሉ የቴሌብር ማረጋገጫ መልዕክት ይለጥፉ", submitMessage:"የዝውውር መልዕክት ላክ",
     screenshotAlternative:"ወይም ለግምገማ ምስል ይላኩ", messageHint:"ከላይ ወዳለው ሂሳብ ከላኩ በኋላ ማረጋገጫውን ይለጥፉ። ከፋዩ ሌላ ሰው ሊሆን ይችላል። በራስ ሰር ሁኔታ ያልተጠቀሙ ትክክለኛ ደረሰኞች ወዲያውኑ ክሬዲት ይጨምራሉ። ያልተረጋገጡ ዝውውሮች በአስተዳዳሪ ይገመገማሉ።",
-    verificationSettings:"የቴሌብር ደረሰኝ ማረጋገጫ", checkMode:"የማረጋገጫ ሁኔታ", modeManual:"በአስተዳዳሪ ግምገማ", modeCheck:"የሙከራ ማረጋገጫ — አስተዳዳሪ ያጸድቃል", modeAutomatic:"ለትክክለኛ ያልተጠቀሙ ደረሰኞች በራስ ሰር",
-    recipientPhone:"ሙሉ የተቀባይ ቴሌብር ቁጥር", recipientName:"በደረሰኝ ላይ ያለው የተቀባይ ስም", saveChecks:"ማረጋገጫውን አስቀምጥ",
+    verificationSettings:"የመቀበያ ቴሌብር ሂሳብ እና ደረሰኝ ማረጋገጫ", checkMode:"የማረጋገጫ ሁኔታ", modeManual:"በአስተዳዳሪ ግምገማ", modeCheck:"የሙከራ ማረጋገጫ — አስተዳዳሪ ያጸድቃል", modeAutomatic:"ለትክክለኛ ያልተጠቀሙ ደረሰኞች በራስ ሰር",
+    recipientPhone:"ሙሉ የተቀባይ ቴሌብር ቁጥር", recipientName:"በደረሰኝ ላይ ያለው የተቀባይ ስም", saveChecks:"ሂሳቡን እና ማረጋገጫውን አስቀምጥ",
+    receivingSetupHint:"የተቀባዩን ስም እና ሙሉ የቴሌብር ቁጥር ሲያስቀምጡ ገቢ መቀበል ይቻላል። እነዚህ ከተቀመጡ የተለየ የዝውውር መመሪያ አስፈላጊ አይደለም።",
     checkHint:"የሙከራ ማረጋገጫ ክሬዲት አይጨምርም። በራስ ሰር ሁኔታ ትክክለኛ ያልተጠቀመ ደረሰኝ መጀመሪያ ለላከው ተጫዋች ክሬዲት ይጨመራል። የተቀባይ ስም፣ የመጨረሻ አራት አሃዞች፣ መጠን፣ ሁኔታ፣ ቀን እና ማጣቀሻ ይረጋገጣሉ። የላኪ ቅድመ ማጽደቅ አያስፈልግም።",
     check_pending:"ግምገማ ይጠብቃል", check_checking:"ደረሰኝ በማረጋገጥ ላይ", check_verified:"መረጃው ተዛምዷል — ማጽደቅ ይጠብቃል", check_review:"የአስተዳዳሪ ግምገማ ያስፈልጋል", recheck:"እንደገና አረጋግጥ", depositCredited:"ክሬዲት ተጨምሯል።", checkReason:"የደረሰኝ ማረጋገጫ", viewReceipt:"የክፍያ ማስረጃ አሳይ",
   });
