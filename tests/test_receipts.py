@@ -147,6 +147,56 @@ class MessageDepositTests(unittest.TestCase):
         request = self.submit("TESTFIRST1")
         self.wallet.review("1234", request["id"], "approve", verified=True)
 
+    def test_saved_receiving_account_enables_api_and_chat_deposits_without_extra_instructions(self):
+        def auth_headers(uid):
+            return {"X-Telegram-Init-Data": signed_data({"user": json.dumps({"id": uid, "first_name": "Test"}), "auth_date": str(int(time.time()))})}
+        self.settings = replace(self.settings, deposit_instructions="")
+        self.engine = Engine(self.settings)
+        self.wallet = Wallet(self.engine)
+        with TestClient(create_app(self.settings)) as client:
+            saved = client.put("/api/owner/settings", headers=auth_headers(1234), json={"verification": {
+                "mode": "automatic", "recipient_phone": "0922222222", "recipient_name": "Sample Receiver"}})
+            self.assertEqual(saved.status_code, 200)
+            self.assertIn("Sample Receiver", saved.json()["instructions"])
+            self.assertIn("+" + RECEIVER, saved.json()["instructions"])
+            player = client.get("/api/wallet", headers=auth_headers(200)).json()
+            self.assertEqual(player["instructions"], saved.json()["instructions"])
+        # Existing saved accounts also work after a fresh engine/process starts.
+        restarted = Engine(self.settings)
+        response = reply_for({"update_id": 9500, "message": {"chat": {"id": 200, "type": "private"},
+                             "from": {"id": 200}, "text": "/deposit"}}, self.settings, restarted)
+        self.assertIn("Enter the amount", response["text"])
+        with patch("bingo.receipts.fetch_receipt", return_value=bank_fields()):
+            self.assertEqual(self.submit()["status"], "approved")
+
+    def test_receiving_account_changes_are_reflected_without_stale_generated_instructions(self):
+        self.settings = replace(self.settings, deposit_instructions="")
+        self.engine = Engine(self.settings)
+        self.wallet = Wallet(self.engine)
+        # A blank row from an older database must not hide saved account details.
+        with self.engine._transaction() as db:
+            db.execute("INSERT INTO metadata(key,value) VALUES ('deposit_instructions','') ON CONFLICT (key) DO UPDATE SET value='' ")
+        self.mode("automatic")
+        self.wallet.update_members("1234", verification={"mode": "automatic", "recipient_phone": "0933333333", "recipient_name": "Updated Receiver"})
+        instructions = Wallet(Engine(self.settings)).state("200")["instructions"]
+        self.assertIn("Updated Receiver", instructions)
+        self.assertIn("+251933333333", instructions)
+        self.assertNotIn("Sample Receiver", instructions)
+        self.assertNotIn(RECEIVER, instructions)
+        custom = "Bank account instructions supplied by owner"
+        self.wallet.update_members("1234", instructions=custom)
+        self.assertEqual(self.wallet.state("200")["instructions"], custom)
+
+    def test_incomplete_receiving_account_does_not_enable_deposits(self):
+        self.settings = replace(self.settings, deposit_instructions="")
+        self.engine = Engine(self.settings)
+        self.wallet = Wallet(self.engine)
+        for name, number in (("", ""), ("Sample Receiver", ""), ("", RECEIVER)):
+            self.wallet.update_members("1234", verification={"mode": "manual", "recipient_phone": number, "recipient_name": name})
+            self.assertEqual(self.wallet.state("200")["instructions"], "")
+            with self.assertRaisesRegex(GameError, "not configured"):
+                self.submit()
+
     def test_manual_default_accepts_message_without_image_and_redacts_balance(self):
         with patch("bingo.receipts.fetch_receipt") as fetch:
             result = self.submit()
