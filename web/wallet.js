@@ -79,7 +79,12 @@
     checkHint:"የሙከራ ማረጋገጫ ክሬዲት አይጨምርም። በራስ ሰር ሁኔታ ትክክለኛ ያልተጠቀመ ደረሰኝ መጀመሪያ ለላከው ተጫዋች ክሬዲት ይጨመራል። የተቀባይ ስም፣ የመጨረሻ አራት አሃዞች፣ መጠን፣ ሁኔታ፣ ቀን እና ማጣቀሻ ይረጋገጣሉ። የላኪ ቅድመ ማጽደቅ አያስፈልግም።",
     check_pending:"ግምገማ ይጠብቃል", check_checking:"ደረሰኝ በማረጋገጥ ላይ", check_verified:"መረጃው ተዛምዷል — ማጽደቅ ይጠብቃል", check_review:"የአስተዳዳሪ ግምገማ ያስፈልጋል", recheck:"እንደገና አረጋግጥ", depositCredited:"ክሬዲት ተጨምሯል።", checkReason:"የደረሰኝ ማረጋገጫ", viewReceipt:"የክፍያ ማስረጃ አሳይ",
   });
+  Object.assign(words.en, {check_queued:"Waiting for receipt verification", amountPending:"Amount awaiting verification", depositQueued:"Deposit saved. Your receipt is queued for automatic verification. You can close this window and check back shortly."});
+  Object.assign(words.am, {check_queued:"የደረሰኝ ማረጋገጫ በመጠባበቅ ላይ", amountPending:"መጠኑ ማረጋገጫ ይጠብቃል", depositQueued:"የገቢ ጥያቄዎ ተቀምጧል። ደረሰኙ በራስ ሰር እስኪረጋገጥ ይጠብቁ። ይህን መስኮት ዘግተው በኋላ ሁኔታውን ማየት ይችላሉ።"});
+  Object.assign(words.en, {verifierOnline:"Receipt verification: connected", verifierOffline:"Receipt verification: offline — submitted deposits stay queued"});
+  Object.assign(words.am, {verifierOnline:"የደረሰኝ ማረጋገጫ፦ ተገናኝቷል", verifierOffline:"የደረሰኝ ማረጋገጫ፦ ግንኙነት የለም — የተላኩ ጥያቄዎች ተቀምጠው ይጠብቃሉ"});
   const tr = key => words[document.documentElement.lang]?.[key] || words.en[key] || key;
+  const requestAmount = request => request.amount == null ? tr("amountPending") : `${credits(request.amount)} ${t("credits")}`;
   const el = id => document.getElementById(id);
   const node = (tag, text, className) => { const n = document.createElement(tag); if (text !== undefined) n.textContent = text; if (className) n.className = className; return n; };
   const describeError = error => tr(({invalid_receipt:"invalidReceipt", duplicate_transfer:"duplicateTransfer", invalid_amount:"invalidAmount", verification_required:"verificationRequired", already_reviewed:"alreadyReviewed", invalid_reference:"invalidReference", unverified_account:"unverifiedAccount", claim_required:"claimRequired", already_claimed:"alreadyClaimed"})[error.code] || "") || error.message;
@@ -127,8 +132,8 @@
   function receiptCheck(row, request, refresh) {
     if (!request.verification) return;
     row.append(node("p", tr(request.status === "approved" ? "depositCredited" : "check_" + request.verification)));
-    if (request.verification_reason && request.verification !== "verified") row.append(node("p", words.en["reason_" + request.verification_reason] ? tr("reason_" + request.verification_reason) : tr("check_review")));
-    if (request.status === "pending") {
+    if (request.verification_reason && request.verification !== "verified" && request.verification !== "queued") row.append(node("p", words.en["reason_" + request.verification_reason] ? tr("reason_" + request.verification_reason) : tr("check_review")));
+    if (request.status === "pending" && !request.queued) {
       const retry = node("button", tr("recheck"), "text-link"); retry.type = "button";
       retry.addEventListener("click", async () => { retry.disabled = true; try { await api(`/api/wallet/deposits/${request.id}/verify`, {}); await refresh(); await enqueue(async () => acceptState(await api("/api/state"))); } catch (error) { retry.disabled = false; toast(describeError(error)); } });
       row.append(retry);
@@ -139,7 +144,7 @@
     if (!requests.length) root.append(node("p", tr("noRequests"), "muted"));
     for (const request of requests) {
       const row = node("article", undefined, "request-row");
-      row.append(node("strong", `${tr(request.kind)} · ${credits(request.amount)} ${t("credits")}`),
+      row.append(node("strong", `${tr(request.kind)} · ${requestAmount(request)}`),
         node("span", tr(request.status), "request-state"), node("small", new Date(request.created * 1000).toLocaleString(document.documentElement.lang)));
       if (request.note) row.append(node("p", request.note));
       receiptCheck(row, request, refreshWallet);
@@ -193,6 +198,13 @@
       } catch (error) { el("wallet-status").textContent = describeError(error); }
     }
   }
+  let walletRefreshInFlight = false;
+  window.setInterval(async () => {
+    if (!el("wallet-dialog").open || document.hidden || walletRefreshInFlight || config?.funds_mode !== "manual") return;
+    walletRefreshInFlight = true;
+    try { await refreshWallet(); } catch (_) { /* Keep the last visible state during a temporary connection failure. */ }
+    finally { walletRefreshInFlight = false; }
+  }, 5000);
   el("withdraw-button").addEventListener("click", () => openWallet("withdrawal"));
   for (const id of ["deposit-button", "preview-deposit-button"]) el(id).addEventListener("click", () => openWallet("deposit"));
   const messageForm = el("message-deposit-form");
@@ -205,7 +217,7 @@
       const body = {...Object.fromEntries(new FormData(messageForm)), key:messageForm.dataset.requestKey};
       const result = await api("/api/wallet/deposits", body);
       messageForm.reset(); delete messageForm.dataset.requestKey;
-      el("wallet-status").textContent = tr(result.status === "approved" ? "depositCredited" : "submitted");
+      el("wallet-status").textContent = tr(result.queued ? "depositQueued" : result.status === "approved" ? "depositCredited" : "submitted");
       await refreshWallet(); await enqueue(async () => acceptState(await api("/api/state")));
     } catch (error) { el("wallet-status").textContent = describeError(error); }
     finally { button.disabled = false; }
@@ -245,7 +257,7 @@
       if (!data.requests.length) root.append(node("p", tr("noRequests")));
       for (const request of data.requests) {
         const row = node("article", undefined, "request-row");
-        row.append(node("h3", `${tr(request.kind)} · ${credits(request.amount)} ${t("credits")}`),
+        row.append(node("h3", `${tr(request.kind)} · ${requestAmount(request)}`),
           node("p", `ID: ${request.user_id} · ${request.id.slice(0, 8)}`), node("p", request.account), node("p", request.reference || ""));
         receiptCheck(row, request, refreshQueue);
         if (request.kind === "withdrawal") {
@@ -276,8 +288,9 @@
         const note = node("textarea"); note.maxLength = 500; note.rows = 2; const noteLabel = node("label", undefined, "full-width"); noteLabel.append(node("span", tr("reviewNote")), note);
         const reference = node("input"); reference.maxLength = 100;
         if (request.kind === "withdrawal") { const label = node("label", undefined, "full-width"); label.append(node("span", tr("payoutReference")), reference); form.append(label); }
-        form.append(checkLabel, noteLabel);
-        for (const decision of [request.kind === "deposit" ? "approve" : "paid", "reject"]) {
+        if (!request.queued) form.append(checkLabel);
+        form.append(noteLabel);
+        for (const decision of request.queued ? ["reject"] : [request.kind === "deposit" ? "approve" : "paid", "reject"]) {
           const button = node("button", tr(decision === "paid" ? "markPaid" : decision), "primary-button full-width"); button.type = "button";
           button.addEventListener("click", async () => {
             const buttons = form.querySelectorAll("button"); for (const b of buttons) b.disabled = true;
@@ -333,6 +346,7 @@
       row.append(info, button); el("admin-members").append(row);
     }
     el("owner-summary").replaceChildren();
+    if (data.worker?.enabled) el("owner-summary").append(node("p", tr(data.worker.online ? "verifierOnline" : "verifierOffline")));
     for (const [label, value] of [["registeredPlayers", data.users_count], ["activeAdmins", data.admins.length], ["fundedIncome", credits(data.house.manual.fee)], ["practiceIncome", credits(data.house.practice.fee)]]) {
       const item = node("div"); item.append(node("span", tr(label)), node("strong", value)); el("owner-summary").append(item);
     }

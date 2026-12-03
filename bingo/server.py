@@ -259,6 +259,7 @@ def create_app(settings=None):
     @app.get("/api/config")
     def config():
         return {"demo_mode": settings.demo_mode, "funds_mode": settings.funds_mode,
+                "deposit_worker_mode": settings.deposit_worker_mode,
                 "house_cut_percent": HOUSE_CUT_PERCENT,
                 "rules": {language: rules_for(settings, language) for language in ("en", "am")}}
 

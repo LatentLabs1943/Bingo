@@ -55,6 +55,39 @@ Verification runs outside the room transaction. Final approval rechecks the requ
 
 For diagnosis, the owner-only `GET /api/owner/funding/{request_id}/inspect` fetches and checks a saved receipt, including an already approved deposit, without updating the request, its stored evidence, or any wallet/ledger balance. Transport failures include a sanitized category (timeout, certificate verification, TLS connection, network connection, or HTTP status) rather than raw exception text.
 
+## Test the receipt worker locally
+
+`bingo.deposit_worker` processes existing pending transaction-message deposits from its configured database. It uses the same receipt validation, owner settings, reference uniqueness and atomic wallet transaction as the app. It starts no Telegram polling session and opens no public ports. Its receipt timeout can be up to 120 seconds without increasing the web request timeout.
+
+Copy `.env.worker.example` to the ignored `.env.worker.local` and point it at the local test database containing the pending deposits and receiving-account settings. Run a read-only verification batch first:
+
+```powershell
+.\.venv\Scripts\python.exe -m bingo.deposit_worker --env-file .env.worker.local
+```
+
+To persist verification and credit valid deposits in that configured database:
+
+```powershell
+.\.venv\Scripts\python.exe -m bingo.deposit_worker --env-file .env.worker.local --apply
+```
+
+Add `--watch` to poll every 15 seconds, or `--request-id ID` to restrict the batch. Stop with Ctrl+C. Manual mode is respected, trial mode records checks without crediting, and automatic mode can credit valid deposits. Network failures stay pending and can retry after the existing one-minute cooldown, up to five checks. Known mismatches require review. Already approved or rejected requests, screenshots and withdrawals are skipped. Logs omit account names, phone numbers, receipt content and database credentials.
+
+Set `DEPOSIT_WORKER_MODE=true` on the web app to save transaction-ID/message submissions immediately in the durable `deposit_jobs` queue. The amount stays unknown until the worker reads the official receipt. The worker and web app must use the same PostgreSQL database in production. Keep its connection string in an ignored `.env.worker.production.local`, never in source, command-line arguments or logs. No public worker endpoint or production bot token is needed. Screenshot review and withdrawals continue through the existing staff workflow.
+
+Jobs have a five-minute lease. A crashed worker's job can be reclaimed, and a stale worker cannot settle a reclaimed or rejected job. Receipt downloads happen outside the room lock. Converting a job to an amount-bearing request is atomic, and approval rechecks owner settings and receipt details through the existing wallet transaction. Global reference reservations cover both queued jobs and existing deposits. Network failures retry with a delay starting at one minute and increasing to 15 minutes, for up to 24 hours after submission; invalid receipts need review. No funds are credited while the bank is unreachable. Owner settings shows whether the worker has recently connected.
+
+On Windows, run the production worker in the background with:
+
+```powershell
+.\scripts\deposit_worker.ps1 start
+.\scripts\deposit_worker.ps1 status
+# Stop without losing queued deposits:
+.\scripts\deposit_worker.ps1 stop
+```
+
+The computer must stay on, awake and connected. Start the worker again after a reboot. If the worker is offline, submitted deposits remain in PostgreSQL and are picked up after it returns. The app displays pending verification and refreshes the deposit history automatically. An old approved receipt may be copied into a disposable test database and replayed using its original submission time, but never reset or re-credit the approved production request. The normal 24-hour receipt limit remains enforced.
+
 ## Run the browser demo
 
 Python 3.11+ is required. In PowerShell, from this directory:

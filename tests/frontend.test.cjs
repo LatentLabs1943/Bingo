@@ -77,14 +77,15 @@ async function setup({manual = false, admin = false, owner = admin, seatLimit = 
   };
   // Capture timer callbacks; tests drive time explicitly, without background polling.
   const timers = [];
+  const intervals = [];
   w.setTimeout = (callback, ms) => { timers.push({callback, ms}); return timers.length; };
-  w.setInterval = () => 1;
+  w.setInterval = (callback, ms) => { intervals.push({callback, ms}); return intervals.length; };
   w.clearTimeout = () => {};
   w.eval(themeScript);
   w.eval(script + '\n' + adminScript + '\n' + walletScript + '\nwindow.__refreshForTest = () => enqueue(async () => acceptState(await api("/api/state")));');
   const flush = async () => { for (let i=0;i<8;i++) await new Promise(resolve => setImmediate(resolve)); };
   await flush();
-  return {w, requests, flush, close:() => dom.window.close(),
+  return {w, requests, intervals, flush, close:() => dom.window.close(),
     setState: async (mutate) => { mutate(state); await w.__refreshForTest(); await flush(); }};
 }
 
@@ -469,6 +470,46 @@ test("only the owner configures receipt checks and role loss clears receiving id
     assert.equal(form.elements.namedItem("recipient_phone").value, "");
     assert.equal(form.elements.namedItem("mode").value, "manual");
     assert.equal(d.getElementById("owner-dialog").open, false);
+  } finally { app.close(); }
+});
+
+test("queued deposits show an unknown amount and update after worker completion", async () => {
+  const app = await setup({manual:true});
+  try {
+    const {w} = app, d = w.document, fetch = w.fetch;
+    let completed = false;
+    const queued = {id:"q_test",kind:"deposit",amount:null,status:"pending",queued:true,verification:"queued",created:Date.now()/1000};
+    w.fetch = async (url, options) => {
+      if (url === "/api/wallet") return {ok:true,status:200,json:async () => ({balance:completed ? "25" : "0",held:"0",instructions:"Test receiving account",requests:[completed ? {...queued,queued:false,amount:"25",status:"approved",verification:"verified"} : queued],ledger:[]})};
+      if (url === "/api/wallet/deposits") return {ok:true,status:200,json:async () => queued};
+      return fetch(url,options);
+    };
+    d.getElementById("deposit-button").click(); await app.flush();
+    assert.match(d.getElementById("wallet-requests").textContent, /Amount awaiting verification/);
+    assert.match(d.getElementById("wallet-requests").textContent, /Waiting for receipt verification/);
+    assert.doesNotMatch(d.getElementById("wallet-requests").textContent, /NaN|Retry bank check/);
+    const form = d.getElementById("message-deposit-form");
+    form.elements.namedItem("sender_phone").value="0911111111";
+    form.elements.namedItem("message").value="TESTQUEUE1";
+    form.dispatchEvent(new w.Event("submit",{bubbles:true,cancelable:true})); await app.flush();
+    assert.match(d.getElementById("wallet-status").textContent,/queued for automatic verification/);
+    completed = true;
+    await app.intervals.find(t => t.ms === 5000).callback(); await app.flush();
+    assert.match(d.getElementById("wallet-requests").textContent,/Deposit credited/);
+    assert.match(d.getElementById("wallet-summary").textContent,/25/);
+  } finally { app.close(); }
+});
+
+test("staff cannot approve a queued deposit before its bank amount is known", async () => {
+  const app = await setup({manual:true,admin:true});
+  try {
+    const {w} = app, d = w.document, fetch = w.fetch;
+    w.fetch = async (url,options) => url === "/api/admin/funding" ? {ok:true,status:200,json:async () => ({requests:[{id:"q_test",kind:"deposit",amount:null,status:"pending",queued:true,verification:"queued",user_id:"200",account:"Test account",reference:"TESTQUEUE1"}]})} : fetch(url,options);
+    d.getElementById("funding-button").click(); await app.flush();
+    const panel = d.getElementById("funding-queue");
+    assert.match(panel.textContent,/Amount awaiting verification/);
+    assert.doesNotMatch(panel.textContent,/Approve verified deposit|NaN/);
+    assert.match(panel.textContent,/Reject/);
   } finally { app.close(); }
 });
 
