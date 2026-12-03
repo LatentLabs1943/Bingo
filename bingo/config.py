@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import os
 from pathlib import Path
 
@@ -35,6 +35,8 @@ class Settings:
     owner_telegram_id: str = ""
     funds_mode: str = "practice"
     deposit_instructions: str = ""
+    receipt_provider: str = "direct"
+    links_api_key: str = field(default="", repr=False)
 
     def __post_init__(self):
         for field in ("registration_seconds", "call_interval_seconds", "result_seconds",
@@ -51,6 +53,10 @@ class Settings:
             raise ValueError("OWNER_TELEGRAM_ID must be a positive numeric Telegram user ID")
         if self.funds_mode not in ("practice", "manual"):
             raise ValueError("FUNDS_MODE must be practice or manual")
+        if self.receipt_provider not in ("direct", "links"):
+            raise ValueError("TELEBIRR_RECEIPT_PROVIDER must be direct or links")
+        if self.receipt_provider == "links" and not self.links_api_key.strip():
+            raise ValueError("LINKS_API_KEY is required for Links.et receipt verification")
         if self.funds_mode == "manual" and (self.demo_mode or not self.owner_telegram_id):
             raise ValueError("Manual funding requires Telegram sign-in and OWNER_TELEGRAM_ID")
         if not self.demo_mode and not self.bot_token:
@@ -81,6 +87,8 @@ class Settings:
             owner_telegram_id=os.getenv("OWNER_TELEGRAM_ID", ""),
             funds_mode=os.getenv("FUNDS_MODE", "practice"),
             deposit_instructions=os.getenv("DEPOSIT_INSTRUCTIONS", ""),
+            receipt_provider=os.getenv("TELEBIRR_RECEIPT_PROVIDER", "direct"),
+            links_api_key=os.getenv("LINKS_API_KEY", ""),
             **{name: int(os.getenv(name.upper(), default)) for name, default in {
                 "registration_seconds": 60, "call_interval_seconds": 6,
                 "result_seconds": 20, "entry_credits": 10, "starting_credits": 1000,
