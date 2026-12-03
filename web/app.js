@@ -165,7 +165,7 @@ function connection(message) {
 async function api(path, body, method = "POST") {
   const headers = {};
   if (telegram?.initData) headers["X-Telegram-Init-Data"] = telegram.initData;
-  const options = {headers, credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(path.startsWith("/api/wallet/deposits") ? 25000 : 12000)};
+  const options = {headers, credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(path.startsWith("/api/wallet/deposits") ? 45000 : 12000)};
   if (body !== undefined) {
     headers["Content-Type"] = "application/json";
     options.method = method;
