@@ -17,6 +17,13 @@ CREATE TABLE IF NOT EXISTS users (
     automatic INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS cards (id INTEGER PRIMARY KEY, cells TEXT NOT NULL UNIQUE);
+CREATE TABLE IF NOT EXISTS user_profiles (
+    user_id TEXT PRIMARY KEY REFERENCES users(id), phone TEXT NOT NULL,
+    updated {timestamp} NOT NULL
+);
+CREATE TABLE IF NOT EXISTS registration_chats (
+    user_id TEXT PRIMARY KEY REFERENCES users(id), expires {timestamp} NOT NULL
+);
 CREATE TABLE IF NOT EXISTS rounds (
     id TEXT PRIMARY KEY, created {timestamp} NOT NULL, data TEXT NOT NULL
 );

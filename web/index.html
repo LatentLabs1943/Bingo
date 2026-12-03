@@ -85,9 +85,8 @@
       <p data-wallet-i18n="conversion">1 credit = 1 birr. Deposits and withdrawals are reviewed manually.</p><p id="wallet-summary" class="wallet-summary"></p>
       <section id="deposit-section" hidden><p id="deposit-instructions" class="account-instructions"></p>
       <form id="message-deposit-form" class="settings-form">
-        <label><span data-wallet-i18n="amount">Amount in birr</span><input name="amount" type="number" min="0.01" max="1000000" step="0.01" required></label>
         <label><span data-wallet-i18n="senderPhone">Payment sender's Telebirr number</span><input name="sender_phone" type="tel" maxlength="25" required></label>
-        <label class="full-width"><span data-wallet-i18n="transactionMessage">Paste the full Telebirr confirmation message</span><textarea name="message" rows="5" minlength="10" maxlength="6000" required></textarea></label>
+        <label class="full-width"><span data-wallet-i18n="transactionMessage">Transaction ID, receipt link or confirmation message</span><textarea name="message" rows="4" minlength="8" maxlength="6000" required></textarea></label>
         <p class="full-width" data-wallet-i18n="messageHint">Transfer to the receiving account above, then paste the confirmation. The payer can be someone else. In automatic mode, valid unused receipts credit immediately, including first deposits. Uncertain checks need admin review.</p>
         <button class="primary-button full-width" type="submit" data-wallet-i18n="submitMessage">Submit transaction message</button>
       </form>

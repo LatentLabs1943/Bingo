@@ -188,11 +188,46 @@ class Wallet:
             requests = db.execute(f"SELECT {PUBLIC_FIELDS} FROM money_requests WHERE user_id=? ORDER BY created DESC,id DESC LIMIT 30", (uid,)).fetchall()
             held = sum((Fraction(r[0]) for r in db.execute("SELECT amount FROM money_requests WHERE user_id=? AND kind='withdrawal' AND status IN ('pending','processing')", (uid,)).fetchall()), Fraction(0))
             ledger = db.execute("SELECT amount,reason,created FROM wallet_ledger WHERE user_id=? ORDER BY id DESC LIMIT 30", (uid,)).fetchall()
+            profile = db.execute("SELECT phone FROM user_profiles WHERE user_id=?", (uid,)).fetchone()
             return {"balance": balance, "withdrawable": str(withdrawable), "held": str(held), "payout_account": payout[0] if payout else None,
+                    "registered_phone": profile[0] if profile else "",
                     "instructions": self._instructions(db), "requests": [self._public(r, db) for r in requests],
                     "ledger": [dict(r) for r in ledger]}
 
-    def create(self, uid, kind, amount, key, *, reference=None, account=None, receipt=None, message=None, sender_phone=None):
+    def deposit_from_reference(self, uid, message, sender_phone, key):
+        """Credit receipt data only; pasted SMS text supplies the reference alone."""
+        self._enabled()
+        try:
+            reference = receipts.message_reference(message)
+            sender_phone = receipts.phone(sender_phone)
+        except receipts.ReceiptError:
+            raise GameError("Enter a transaction ID or confirmation message and the payment sender's full phone number.", "invalid_message") from None
+        if not isinstance(key, str) or not re.fullmatch(r"[a-zA-Z0-9-]{16,64}", key):
+            raise GameError("Invalid request key.")
+        with self.engine._transaction() as db:
+            if not db.execute("SELECT 1 FROM users WHERE id=?", (uid,)).fetchone():
+                raise GameError("Open the app again to sign in.", "unauthorized")
+            old = db.execute("SELECT * FROM money_requests WHERE idempotency_key=?", (f"{uid}:deposit:{key}",)).fetchone()
+            if old:
+                if old["reference"] != reference or old["account"] != "Telebirr " + sender_phone:
+                    raise GameError("This request key has already been used for another request.")
+                return self._public(old, db)
+            if not self._instructions(db):
+                raise GameError("The owner has not configured a receiving account yet.")
+            if db.execute("SELECT 1 FROM money_requests WHERE reference=?", (reference,)).fetchone():
+                raise GameError("This transfer reference has already been submitted.", "duplicate_transfer")
+            if db.execute("SELECT COUNT(*) FROM money_requests WHERE user_id=? AND status IN ('pending','processing')", (uid,)).fetchone()[0] >= 5:
+                raise GameError("Wait for your pending requests to be reviewed before submitting more.")
+        # Fetch outside the room lock, before an amount-bearing request exists.
+        # Unavailable/invalid receipts cannot create an invented amount to approve.
+        try:
+            bank = receipts.fetch_receipt(reference)
+            amount = receipts.settled_amount(bank)
+        except receipts.ReceiptError:
+            raise GameError("The official Telebirr receipt could not be read. No credits were added. Try again or submit a screenshot for manual review.", "receipt_unavailable") from None
+        return self.create(uid, "deposit", amount, key, message=reference, sender_phone=sender_phone, _bank=bank)
+
+    def create(self, uid, kind, amount, key, *, reference=None, account=None, receipt=None, message=None, sender_phone=None, _bank=None):
         self._enabled()
         value = amount_value(amount)
         if not isinstance(key, str) or not re.fullmatch(r"[a-zA-Z0-9-]{16,64}", key):
@@ -259,11 +294,13 @@ class Wallet:
                        "VALUES (?,?,?,'pending',?,?,?,?,?,?)",
                        (request_id, uid, kind, str(value), reference, account, receipt, now, f"{uid}:{kind}:{key}"))
             if message is not None:
-                db.execute("INSERT INTO deposit_messages(request_id,message,sender_phone) VALUES (?,?,?)", (request_id, message, sender_phone))
+                initial_report = {"source": receipts.receipt_url(reference), "receipt": _bank} if _bank is not None else {}
+                db.execute("INSERT INTO deposit_messages(request_id,message,sender_phone,report) VALUES (?,?,?,?)",
+                           (request_id, message, sender_phone, json.dumps(initial_report)))
             result = self._public(db.execute("SELECT * FROM money_requests WHERE id=?", (request_id,)).fetchone(), db)
-        return self.verify_deposit(uid, request_id) if message is not None else result
+        return self.verify_deposit(uid, request_id, _bank=_bank) if message is not None else result
 
-    def verify_deposit(self, uid, request_id):
+    def verify_deposit(self, uid, request_id, *, _bank=None):
         self._enabled()
         now = time.time()
         with self.engine._transaction() as db:
@@ -281,7 +318,7 @@ class Wallet:
         # External I/O must never hold the room/database lock.
         report, status, reason = {}, "verified", "bank_details_match"
         try:
-            bank = receipts.fetch_receipt(row["reference"])
+            bank = receipts.fetch_receipt(row["reference"]) if _bank is None else _bank
             report = {"source": receipts.receipt_url(row["reference"]), "receipt": bank}
             report.update(receipts.check_receipt(bank, row["reference"], row["amount"], evidence["sender_phone"], rules, time.time()))
         except receipts.ReceiptError as exc:

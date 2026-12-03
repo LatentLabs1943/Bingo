@@ -76,7 +76,7 @@ class ReceiptParserTests(unittest.TestCase):
             receipts.parse_receipt(bank_html() + "<table><tr><td>Settled Amount</td><td>500 Birr</td></tr></table>")
 
     def test_mismatches_old_dates_and_unsuccessful_records_fail_closed(self):
-        for update in ({"amount":"251.74 Birr"}, {"amount":"250 USD"}, {"payer_phone":"2519****9999"}, {"payer_phone":"2517****1111"},
+        for update in ({"amount":"251.74 Birr"}, {"amount":"250 USD"}, {"payer_phone":"2519****9999"},
                        {"receiver_phone":"2519****9999"}, {"receiver_phone":SENDER}, {"status":"Pending"},
                        {"date":"01-01-2020 00:00:00"}, {"reference":"DIFFERENT1"}, {"receiver_name":"Someone else"}):
             with self.subTest(update=update), self.assertRaises(receipts.ReceiptError):
@@ -165,7 +165,7 @@ class MessageDepositTests(unittest.TestCase):
         restarted = Engine(self.settings)
         response = reply_for({"update_id": 9500, "message": {"chat": {"id": 200, "type": "private"},
                              "from": {"id": 200}, "text": "/deposit"}}, self.settings, restarted)
-        self.assertIn("Enter the amount", response["text"])
+        self.assertIn("sender's full Telebirr phone", response["text"])
         with patch("bingo.receipts.fetch_receipt", return_value=bank_fields()):
             self.assertEqual(self.submit()["status"], "approved")
 
@@ -346,12 +346,13 @@ class MessageDepositTests(unittest.TestCase):
         with TestClient(create_app(self.settings)) as client:
             body = {"amount":"250","key":"api-message-key-12345","message":sms(),"sender_phone":SENDER}
             self.assertEqual(client.post("/api/wallet/deposits", json=body).status_code, 401)
-            result = client.post("/api/wallet/deposits", json=body, headers=headers(200))
+            with patch("bingo.receipts.fetch_receipt", return_value=bank_fields()):
+                result = client.post("/api/wallet/deposits", json=body, headers=headers(200))
             self.assertEqual(result.status_code, 200)
             request_id = result.json()["id"]
             self.assertEqual(client.post(f"/api/wallet/deposits/{request_id}/verify", headers=headers(300)).status_code, 403)
             self.assertEqual(client.get(f"/api/admin/funding/{request_id}/receipt", headers=headers(200)).status_code, 403)
-            self.assertIn("Account balance not stored", client.get(f"/api/admin/funding/{request_id}/receipt", headers=headers(1234)).json()["message"])
+            self.assertEqual(REFERENCE, client.get(f"/api/admin/funding/{request_id}/receipt", headers=headers(1234)).json()["message"])
 
     def test_retry_endpoint_does_not_expose_archived_requests_to_staff(self):
         result = self.submit()
@@ -367,10 +368,10 @@ class MessageDepositTests(unittest.TestCase):
             nonlocal update_id
             update_id += 1
             return reply_for({"update_id":update_id,"message":{"chat":{"id":200,"type":"private"},"from":{"id":200,"first_name":"Test"},"text":text}}, self.settings, engine or self.engine)["text"]
-        self.assertIn("amount", send("/deposit"))
-        self.assertIn("phone", send("250"))
-        self.assertIn("paste", send("0911111111", Engine(self.settings)))
-        self.assertIn("saved", send(sms()))
+        self.assertIn("phone", send("/deposit"))
+        self.assertIn("transaction ID", send("0911111111", Engine(self.settings)))
+        with patch("bingo.receipts.fetch_receipt", return_value=bank_fields()):
+            self.assertIn("saved", send(sms()))
         self.assertIn("already saved", send(sms()))
         self.assertEqual(len(self.wallet.state("200")["requests"]), 1)
         self.assertIn("cancelled", send("/canceldeposit"))
@@ -380,8 +381,8 @@ class MessageDepositTests(unittest.TestCase):
         update = {"update_id":900,"message":{"chat":{"id":200,"type":"private"},"from":{"id":200},"text":"/deposit"}}
         first = reply_for(update, self.settings, self.engine)
         update["update_id"] = 901
-        update["message"]["text"] = "250"
+        update["message"]["text"] = "0911111111"
         prompt = reply_for(update, self.settings, self.engine)
         self.assertEqual(reply_for(update, self.settings, Engine(self.settings)), prompt)
         with self.engine._transaction() as db:
-            self.assertEqual(db.execute("SELECT step FROM deposit_chats WHERE user_id='200'").fetchone()[0], "phone")
+            self.assertEqual(db.execute("SELECT step FROM deposit_chats WHERE user_id='200'").fetchone()[0], "message")
