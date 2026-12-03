@@ -35,7 +35,6 @@ class Settings:
     owner_telegram_id: str = ""
     funds_mode: str = "practice"
     deposit_instructions: str = ""
-    deposit_worker_mode: bool = False
 
     def __post_init__(self):
         for field in ("registration_seconds", "call_interval_seconds", "result_seconds",
@@ -67,8 +66,8 @@ class Settings:
             raise ValueError("TELEGRAM_WEBHOOK_SECRET must use Telegram's supported secret-token characters")
 
     @classmethod
-    def from_env(cls, *, env_file: Path = ROOT / ".env"):
-        load_env(env_file)
+    def from_env(cls):
+        load_env()
         serverless = os.getenv("VERCEL") == "1" or os.getenv("SERVERLESS_MODE", "false").lower() == "true"
         return cls(
             database_path=os.getenv("DATABASE_PATH", str(ROOT / "data" / "bingo.sqlite3")),
@@ -82,7 +81,6 @@ class Settings:
             owner_telegram_id=os.getenv("OWNER_TELEGRAM_ID", ""),
             funds_mode=os.getenv("FUNDS_MODE", "practice"),
             deposit_instructions=os.getenv("DEPOSIT_INSTRUCTIONS", ""),
-            deposit_worker_mode=os.getenv("DEPOSIT_WORKER_MODE", "false").lower() == "true",
             **{name: int(os.getenv(name.upper(), default)) for name, default in {
                 "registration_seconds": 60, "call_interval_seconds": 6,
                 "result_seconds": 20, "entry_credits": 10, "starting_credits": 1000,

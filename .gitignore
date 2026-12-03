@@ -11,6 +11,5 @@ node_modules/
 .vscode/
 .env.*
 !.env.example
-!.env.worker.example
 .playwright-cli/
 output/playwright/
