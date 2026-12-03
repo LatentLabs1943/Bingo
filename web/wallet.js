@@ -159,13 +159,6 @@
       root.append(row);
     }
   }
-  let receiptTest = null;
-  function updateTestPayer() {
-    const form = el("message-deposit-form"), phone = form.elements.namedItem("sender_phone");
-    const useSaved = receiptTest && Date.now()/1000 < receiptTest.expires &&
-      form.elements.namedItem("message").value.toUpperCase().split(/[^A-Z0-9]+/).includes(receiptTest.reference);
-    phone.required = !useSaved; phone.disabled = !!useSaved; phone.closest("label").hidden = !!useSaved;
-  }
   async function refreshWallet() {
     const data = await api("/api/wallet");
     el("wallet-summary").textContent = `${tr("available")}: ${credits(data.withdrawable ?? data.balance)} · ${tr("held")}: ${credits(data.held)}`;
@@ -174,11 +167,7 @@
     el("deposit-form").querySelector("button[type=submit]").disabled = !data.instructions;
     el("message-deposit-form").querySelector("button[type=submit]").disabled = !data.instructions;
     const senderPhone = el("message-deposit-form").elements.namedItem("sender_phone");
-    receiptTest = data.receipt_test || null;
-    const message = el("message-deposit-form").elements.namedItem("message");
-    if (receiptTest && !message.value) message.value = receiptTest.reference;
     if (!senderPhone.value && data.registered_phone) senderPhone.value = "+" + data.registered_phone;
-    updateTestPayer();
     el("payout-account").textContent = data.payout_account || tr("noAccount");
     el("withdrawal-form").querySelector("button[type=submit]").disabled = !data.payout_account;
     listRequests(el("wallet-requests"), data.requests.filter(request => request.kind === walletView));
@@ -200,14 +189,14 @@
     if (manual) {
       try {
         await refreshWallet();
-        el(view === "deposit" ? "message-deposit-form" : "withdrawal-form").elements.namedItem(view === "deposit" ? (receiptTest ? "message" : "sender_phone") : "amount").focus();
+        el(view === "deposit" ? "message-deposit-form" : "withdrawal-form").elements.namedItem(view === "deposit" ? "sender_phone" : "amount").focus();
       } catch (error) { el("wallet-status").textContent = describeError(error); }
     }
   }
   el("withdraw-button").addEventListener("click", () => openWallet("withdrawal"));
   for (const id of ["deposit-button", "preview-deposit-button"]) el(id).addEventListener("click", () => openWallet("deposit"));
   const messageForm = el("message-deposit-form");
-  messageForm.addEventListener("input", () => { delete messageForm.dataset.requestKey; updateTestPayer(); });
+  messageForm.addEventListener("input", () => { delete messageForm.dataset.requestKey; });
   messageForm.addEventListener("submit", async event => {
     event.preventDefault(); const button = messageForm.querySelector("button[type=submit]"); button.disabled = true;
     el("wallet-status").textContent = t("loading");

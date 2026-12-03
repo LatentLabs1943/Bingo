@@ -1,5 +1,4 @@
 from dataclasses import replace
-from datetime import datetime
 from email.message import Message
 import io
 import json
@@ -14,7 +13,6 @@ from bingo import links, receipts
 from bingo.config import Settings
 from bingo.engine import Engine, GameError
 from bingo.server import create_app
-from bingo.bot import reply_for
 from bingo.wallet import Wallet
 from tests import test_receipts as fixtures
 from tests.test_reference_deposits import headers
@@ -184,138 +182,6 @@ class LinksDepositTests(unittest.TestCase):
                 response=client.get(path,headers=auth)
                 self.assertEqual(response.status_code,200)
                 self.assertNotIn(KEY,response.text)
-
-    def age_test(self, **changes):
-        now = time.time()
-        paid = int(now - 3*86400)
-        test = {"reference":fixtures.REFERENCE, "user_id":"200", "amount":"250", "paid_at":paid,
-                "created":now, "expires":now+1800, "authorized_by":self.settings.owner_telegram_id}
-        test.update(changes)
-        with self.engine._transaction() as db:
-            db.execute("INSERT INTO metadata(key,value) VALUES ('receipt_age_test',?) ON CONFLICT (key) DO UPDATE SET value=excluded.value",
-                       (json.dumps(test),))
-        bank = envelope()
-        bank["receipt"]["paymentDate"] = datetime.fromtimestamp(paid,receipts.EAT).strftime("%d-%m-%Y %H:%M:%S")
-        return bank, test
-
-    def test_old_receipt_exception_credits_once_and_is_consumed_with_an_audit_record(self):
-        self.mode("automatic")
-        bank, test = self.age_test()
-        with patch("bingo.links._request",return_value=(200,bank)):
-            request = self.submit()
-            self.assertEqual(request["status"],"approved")
-            self.assertEqual(self.submit()["id"],request["id"])
-            with self.assertRaises(GameError) as error:
-                self.submit(key="another-receipt-test-key")
-            self.assertEqual(error.exception.code,"duplicate_transfer")
-        self.assertEqual(self.wallet.state("200")["balance"],"250")
-        with self.engine._transaction() as db:
-            self.assertIsNone(db.execute("SELECT value FROM metadata WHERE key='receipt_age_test'").fetchone())
-            self.assertEqual(db.execute("SELECT COUNT(*) FROM owner_events WHERE action='receipt_age_test_used'").fetchone()[0],1)
-            self.assertTrue(json.loads(db.execute("SELECT report FROM deposit_messages WHERE request_id=?",(request["id"],)).fetchone()[0])["receipt_age_test"])
-
-    def test_old_receipt_exception_is_scoped_and_expiring(self):
-        self.mode("automatic")
-        for i,changes in enumerate(({"user_id":"1234"},{"reference":"OTHERREF1"},{"amount":"10"},
-                                     {"authorized_by":"200"},{"expires":time.time()-1},
-                                     {"expires":time.time()+7200},{"paid_at":1})):
-            with self.subTest(changes=changes):
-                # Separate references let each rejected request retain its evidence.
-                reference=f"OLDTEST{i}1"
-                bank,test=self.age_test(reference=reference,**{k:v for k,v in changes.items() if k!='reference'})
-                if 'reference' in changes:
-                    with self.engine._transaction() as db:
-                        test['reference']=changes['reference']
-                        db.execute("UPDATE metadata SET value=? WHERE key='receipt_age_test'",(json.dumps(test),))
-                bank['receipt']['receiptNo']=reference
-                bank['resolvedUrl']=receipts.receipt_url(reference)
-                with patch("bingo.links._request",return_value=(200,bank)):
-                    request=self.submit(reference=reference,key=f"old-receipt-scope-{i:03d}")
-                self.assertEqual(request["status"],"pending")
-                self.assertEqual(request["verification_reason"],"payment_date_outside_window")
-                with self.engine._transaction() as db:
-                    db.execute("UPDATE money_requests SET status='rejected' WHERE id=?",(request['id'],))
-        self.assertEqual(self.wallet.state("200")["balance"],"0")
-
-    def test_old_receipt_exception_keeps_all_other_checks_and_future_date_limit(self):
-        self.mode("automatic")
-        bank,test=self.age_test()
-        bank['receipt']['creditedPartyName']='Wrong Receiver'
-        with patch("bingo.links._request",return_value=(200,bank)):
-            request=self.submit()
-        self.assertEqual(request["verification_reason"],"recipient_mismatch")
-        self.assertEqual(self.wallet.state("200")["balance"],"0")
-        with self.engine._transaction() as db:
-            self.assertIsNotNone(db.execute("SELECT value FROM metadata WHERE key='receipt_age_test'").fetchone())
-        future=int(time.time()+3600)
-        fields=fixtures.bank_fields()
-        fields['date']=datetime.fromtimestamp(future,receipts.EAT).strftime("%d-%m-%Y %H:%M:%S")
-        with self.assertRaisesRegex(receipts.ReceiptError,"payment_date_outside_window"):
-            receipts.check_receipt(fields,fixtures.REFERENCE,"250",fixtures.SENDER,
-                                   {"recipient_name":"Sample Receiver","recipient_phone":fixtures.RECEIVER},
-                                   time.time(),allowed_old_payment_at=future)
-
-    def test_exception_expiring_during_lookup_cannot_credit(self):
-        self.mode("automatic")
-        bank,test=self.age_test()
-        check_receipt=receipts.check_receipt
-        def expire_after_bank_checks(*args, **kwargs):
-            result=check_receipt(*args, **kwargs)
-            with self.engine._transaction() as db:
-                test['expires']=time.time()-1
-                db.execute("UPDATE metadata SET value=? WHERE key='receipt_age_test'",(json.dumps(test),))
-            return result
-        with patch("bingo.links._request",return_value=(200,bank)), patch("bingo.wallet.receipts.check_receipt",side_effect=expire_after_bank_checks):
-            request=self.submit()
-        self.assertEqual(request["verification_reason"],"receipt_test_expired")
-        self.assertEqual(self.wallet.state("200")["balance"],"0")
-
-    def test_saved_payer_api_requires_no_phone_only_for_the_scoped_test(self):
-        self.mode("automatic")
-        bank,test=self.age_test(sender_phone=fixtures.SENDER)
-        state=self.wallet.state("200")
-        self.assertEqual(state['receipt_test']['reference'],fixtures.REFERENCE)
-        self.assertNotIn(fixtures.SENDER,json.dumps(state))
-        self.assertIsNone(self.wallet.state("300").get('receipt_test'))
-        body={"message":fixtures.REFERENCE,"key":"saved-payer-test-key-001"}
-        with TestClient(create_app(self.settings)) as client, patch("bingo.links._request",return_value=(200,bank)) as lookup:
-            self.assertEqual(client.post('/api/wallet/deposits',headers=headers(300),json=body).status_code,409)
-            self.assertEqual(client.post('/api/wallet/deposits',headers=headers(200),json={**body,'message':'OTHERREF1'}).status_code,409)
-            lookup.assert_not_called()
-            result=client.post('/api/wallet/deposits',headers=headers(200),json=body)
-            self.assertEqual(result.status_code,200)
-            self.assertEqual(result.json()['status'],'approved')
-            self.assertEqual(client.post('/api/wallet/deposits',headers=headers(200),json=body).json()['id'],result.json()['id'])
-        self.assertEqual(self.wallet.state('200')['balance'],'250')
-        self.assertIsNone(self.wallet.state('200').get('receipt_test'))
-        with self.assertRaises(GameError):
-            self.wallet.deposit_from_reference('200','NEWTESTREF1',None,'normal-deposit-needs-phone')
-
-    def test_saved_payer_chat_asks_only_for_the_exact_reference(self):
-        self.mode("automatic")
-        bank,test=self.age_test(sender_phone=fixtures.SENDER)
-        def send(text,index,uid=200):
-            return reply_for({'update_id':index,'message':{'chat':{'id':uid,'type':'private'},'from':{'id':uid},'text':text}},self.settings,Engine(self.settings))
-        prompt=send('/deposit',21001)
-        self.assertIn('do not need to enter it',prompt['text'])
-        self.assertNotIn(fixtures.SENDER,prompt['text'])
-        self.assertIn("sender's full Telebirr phone",send('/deposit',21002,300)['text'])
-        with patch("bingo.links._request",return_value=(200,bank)) as lookup:
-            self.assertIn('only for',send('OTHERREF1',21003)['text'])
-            lookup.assert_not_called()
-            credited=send(fixtures.REFERENCE,21004)
-            self.assertIn('credited: 250.00',credited['text'])
-            self.assertEqual(send(fixtures.REFERENCE,21004),credited)
-        self.assertEqual(self.wallet.state('200')['balance'],'250')
-        self.assertIn("sender's full Telebirr phone",send('/deposit',21005)['text'])
-
-    def test_expired_saved_payer_test_does_not_skip_phone(self):
-        self.mode("automatic")
-        self.age_test(sender_phone=fixtures.SENDER,expires=time.time()-1)
-        self.assertIsNone(self.wallet.state('200').get('receipt_test'))
-        with patch('bingo.links._request') as lookup, self.assertRaises(GameError):
-            self.wallet.deposit_from_reference('200',fixtures.REFERENCE,None,'expired-saved-payer-test')
-        lookup.assert_not_called()
 
 
 if __name__=="__main__":

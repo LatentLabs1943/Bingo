@@ -15,7 +15,7 @@ const walletScript = fs.readFileSync(path.join(root, "web/wallet.js"), "utf8");
 const roundId = "a".repeat(32);
 const cells = [1,16,31,46,61,2,17,32,47,62,3,18,0,48,63,4,19,34,49,64,5,20,35,50,65];
 
-async function setup({manual = false, admin = false, owner = admin, seatLimit = 20, automatic = true, telegramView = "", receiptTest = null} = {}) {
+async function setup({manual = false, admin = false, owner = admin, seatLimit = 20, automatic = true, telegramView = ""} = {}) {
   const dom = new JSDOM(markup, {url: "http://localhost:8000/?view=" + encodeURIComponent(telegramView), runScripts: "outside-only", pretendToBeVisual: true});
   const w = dom.window;
   if (process.env.BINGO_TEST_THEME) w.localStorage.setItem("bingo-theme", process.env.BINGO_TEST_THEME);
@@ -46,7 +46,7 @@ async function setup({manual = false, admin = false, owner = admin, seatLimit = 
       value = {version:1, can_edit_price:state.user.is_owner, settings:{seat_limit:20,min_players:2,registration_seconds:60,call_interval_seconds:6,result_seconds:20,...(state.user.is_owner ? {entry_credits:10} : {}),draw_mode:"full_75"}};
       if (options.method === "PUT") value = {...value, version:2, applies:"next_round"};
     }
-    else if (url === "/api/wallet") value = {balance:"85",held:"15",registered_phone:"251911111111",receipt_test:receiptTest,payout_account:"Verified bank account",instructions:"Test receiving account", requests:[{kind:"deposit",amount:"100",status:"approved",created:Date.now()/1000,note:"<img src=x>",payment_reference:null}],ledger:[{amount:"-15",reason:"withdrawal_hold",created:Date.now()/1000}]};
+    else if (url === "/api/wallet") value = {balance:"85",held:"15",registered_phone:"251911111111",payout_account:"Verified bank account",instructions:"Test receiving account", requests:[{kind:"deposit",amount:"100",status:"approved",created:Date.now()/1000,note:"<img src=x>",payment_reference:null}],ledger:[{amount:"-15",reason:"withdrawal_hold",created:Date.now()/1000}]};
     else if (url === "/api/admin/funding") value = {requests:[{id:"request-1",kind:"deposit",amount:"10",status:"pending",user_id:"200",account:"Private bank details",reference:"BANK-123"}]};
     else if (url === "/api/wallet/deposits") value = {id:"request-2",kind:"deposit",status:"pending",evidence_type:"message",verification:"review"};
     else if (url === "/api/owner/settings") {
@@ -87,24 +87,6 @@ async function setup({manual = false, admin = false, owner = admin, seatLimit = 
   return {w, requests, flush, close:() => dom.window.close(),
     setState: async (mutate) => { mutate(state); await w.__refreshForTest(); await flush(); }};
 }
-
-test("scoped receipt test hides payer input only for its reference and submits without the number", async () => {
-  const app = await setup({manual:true,receiptTest:{reference:"OLDTESTREF1",expires:Date.now()/1000+3600}});
-  try {
-    const d=app.w.document;
-    d.getElementById("deposit-button").click(); await app.flush();
-    const form=d.getElementById("message-deposit-form"), phone=form.elements.namedItem("sender_phone"), message=form.elements.namedItem("message");
-    assert.equal(message.value,"OLDTESTREF1");
-    assert.equal(phone.required,false); assert.equal(phone.disabled,true); assert.equal(phone.closest("label").hidden,true);
-    message.value="OTHERREF1"; message.dispatchEvent(new app.w.Event("input",{bubbles:true}));
-    assert.equal(phone.required,true); assert.equal(phone.disabled,false); assert.equal(phone.closest("label").hidden,false);
-    message.value="OLDTESTREF1"; message.dispatchEvent(new app.w.Event("input",{bubbles:true}));
-    form.dispatchEvent(new app.w.Event("submit",{bubbles:true,cancelable:true})); await app.flush();
-    const request=app.requests.find(([url])=>url==="/api/wallet/deposits");
-    assert.equal(JSON.parse(request[1].body).message,"OLDTESTREF1");
-    assert.equal(Object.hasOwn(JSON.parse(request[1].body),"sender_phone"),false);
-  } finally { app.close(); }
-});
 
 test("Telegram Withdraw opens its form once after authentication", async () => {
   const app = await setup({manual:true, telegramView:"withdrawal"});

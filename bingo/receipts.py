@@ -231,7 +231,7 @@ def settled_amount(fields):
     return match[1] or match[2]
 
 
-def check_receipt(fields, reference, amount, sender_phone, recipient, now, *, allowed_old_payment_at=None):
+def check_receipt(fields, reference, amount, sender_phone, recipient, now):
     """Apply the owner's receiver-name/last-four policy to bank-issued data."""
     if fields.get("reference", "").upper() != reference:
         raise ReceiptError("reference_mismatch")
@@ -260,8 +260,7 @@ def check_receipt(fields, reference, amount, sender_phone, recipient, now, *, al
             break
         except ValueError:
             pass
-    if (paid is None or paid > now + 300 or
-            (paid < now - 86400 and paid != allowed_old_payment_at)):
+    if paid is None or not now - 86400 <= paid <= now + 300:
         raise ReceiptError("payment_date_outside_window")
     return {"reference": reference, "sender_phone": phone(sender_phone), "receiver_phone": phone(recipient["recipient_phone"]),
             "sender_name": sender_name, "sender_match": sender_match, "receiver_match": receiver_match,
