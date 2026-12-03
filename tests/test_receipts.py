@@ -113,7 +113,7 @@ class ReceiptParserTests(unittest.TestCase):
             self.assertEqual(receipts.fetch_receipt(REFERENCE)["reference"], REFERENCE)
             request = factory.return_value.open.call_args.args[0]
             self.assertEqual(request.full_url, receipts.receipt_url(REFERENCE))
-            self.assertEqual(factory.return_value.open.call_args.kwargs["timeout"], 6)
+            self.assertEqual(factory.return_value.open.call_args.kwargs["timeout"], receipts.LOOKUP_TIMEOUT_SECONDS)
             self.assertTrue(any(isinstance(handler, receipts._NoRedirect) for handler in factory.call_args.args))
             factory.return_value.open.side_effect = URLError("private network details")
             with self.assertRaisesRegex(receipts.ReceiptError, "^lookup_unavailable$"):
@@ -131,6 +131,19 @@ class ReceiptParserTests(unittest.TestCase):
                     receipts.fetch_receipt(REFERENCE)
                 self.assertEqual(str(caught.exception), "lookup_unavailable")
                 self.assertEqual(caught.exception.detail, detail)
+
+    def test_receipt_lookup_retries_one_transient_failure_but_not_certificate_or_parse_failures(self):
+        expected = bank_fields()
+        with patch("bingo.receipts._fetch_receipt_once", side_effect=[receipts.ReceiptError("lookup_unavailable", "timeout"), expected]) as fetch:
+            self.assertEqual(receipts.fetch_receipt(REFERENCE), expected)
+            self.assertEqual(fetch.call_count, 2)
+        for error in (receipts.ReceiptError("lookup_unavailable", "certificate_verification"), receipts.ReceiptError("invalid_bank_response")):
+            with patch("bingo.receipts._fetch_receipt_once", side_effect=error) as fetch, self.assertRaises(receipts.ReceiptError):
+                receipts.fetch_receipt(REFERENCE)
+            self.assertEqual(fetch.call_count, 1)
+        with patch("bingo.receipts._fetch_receipt_once", side_effect=receipts.ReceiptError("lookup_unavailable", "timeout")) as fetch, self.assertRaises(receipts.ReceiptError):
+            receipts.fetch_receipt(REFERENCE)
+        self.assertEqual(fetch.call_count, 2)
 
 
 class MessageDepositTests(unittest.TestCase):

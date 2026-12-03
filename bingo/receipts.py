@@ -16,6 +16,8 @@ from urllib.request import HTTPRedirectHandler, HTTPSHandler, ProxyHandler, Requ
 
 HOST = "transactioninfo.ethiotelecom.et"
 MAX_BYTES = 512 * 1024
+LOOKUP_TIMEOUT_SECONDS = 12
+LOOKUP_BUDGET_SECONDS = 25
 EAT = timezone(timedelta(hours=3))
 
 
@@ -96,10 +98,24 @@ class _NoRedirect(HTTPRedirectHandler):
 
 
 def fetch_receipt(reference):
+    deadline = time.monotonic() + LOOKUP_BUDGET_SECONDS
+    for attempt in range(2):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise ReceiptError("lookup_unavailable", "timeout")
+        try:
+            return _fetch_receipt_once(reference, min(LOOKUP_TIMEOUT_SECONDS, remaining), deadline)
+        except ReceiptError as error:
+            transient = error.detail in ("timeout", "network_connection", "tls_connection", "http_429", "http_500", "http_502", "http_503", "http_504")
+            if attempt or not transient or time.monotonic() >= deadline:
+                raise
+
+
+def _fetch_receipt_once(reference, timeout, deadline):
     request = Request(receipt_url(reference), headers={"Accept": "text/html", "User-Agent": "BingoReceiptCheck/1.0"})
     opener = build_opener(ProxyHandler({}), HTTPSHandler(context=ssl.create_default_context()), _NoRedirect())
     try:
-        with opener.open(request, timeout=6) as response:
+        with opener.open(request, timeout=timeout) as response:
             if response.status != 200 or response.headers.get_content_type() != "text/html":
                 raise ReceiptError("lookup_unavailable")
             size = response.headers.get("Content-Length")
@@ -107,6 +123,8 @@ def fetch_receipt(reference):
                 raise ReceiptError("invalid_bank_response")
             data, started = bytearray(), time.monotonic()
             while True:
+                if time.monotonic() >= deadline:
+                    raise ReceiptError("lookup_unavailable", "timeout")
                 chunk = response.read(8192)
                 if not chunk:
                     break
