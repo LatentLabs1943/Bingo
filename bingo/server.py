@@ -341,6 +341,10 @@ def create_app(settings=None):
                       user=Depends(admin_identity)):
         return wallet.funding_history(user.id, before=before, status=status)
 
+    @app.get("/api/owner/funding/{request_id}/inspect")
+    def inspect_funding_receipt(request_id: str, user=Depends(admin_identity)):
+        return wallet.inspect_deposit(user.id, request_id)
+
     @app.post("/api/owner/cancel-round")
     def owner_cancel_round(body: CancelRound, user=Depends(admin_identity)):
         value = engine.cancel_round(user.id, body.round_id, body.note)

@@ -148,3 +148,28 @@ class ReferenceDepositTests(unittest.TestCase):
         self.assertIn("credited: 250.00", credited["text"])
         self.assertEqual(send(fixtures.REFERENCE, query=11001), credited)
         self.assertEqual(Fraction(self.wallet.state("200")["balance"]), 250)
+
+    def test_owner_inspection_checks_even_approved_receipts_without_any_money_changes(self):
+        self.mode("automatic")
+        with patch("bingo.receipts.fetch_receipt", return_value=fixtures.bank_fields()):
+            request = self.submit()
+        before = self.wallet.state("200")
+        with TestClient(create_app(self.settings)) as client, patch("bingo.receipts.fetch_receipt", return_value=fixtures.bank_fields()) as fetch:
+            url = f"/api/owner/funding/{request['id']}/inspect"
+            self.assertEqual(client.get(url).status_code, 403)
+            self.assertEqual(client.get(url, headers=headers(200)).status_code, 403)
+            self.wallet.update_members("1234", member="300")
+            self.assertEqual(client.get(url, headers=headers(300)).status_code, 403)
+            fetch.assert_not_called()
+            checked = client.get(url, headers=headers(1234))
+            self.assertEqual(checked.status_code, 200)
+            self.assertTrue(checked.json()["read_only"])
+            self.assertEqual(checked.json()["verification"], "verified")
+            fetch.assert_called_once()
+        self.assertEqual(self.wallet.state("200"), before)
+        with patch("bingo.receipts.fetch_receipt", side_effect=receipts.ReceiptError("lookup_unavailable", "timeout")):
+            checked = self.wallet.inspect_deposit("1234", request["id"])
+        self.assertEqual(checked["bank_report"]["failure"], "timeout")
+        self.assertEqual(self.wallet.state("200"), before)
+        with self.engine._transaction() as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM wallet_ledger WHERE reason='deposit'").fetchone()[0], 1)

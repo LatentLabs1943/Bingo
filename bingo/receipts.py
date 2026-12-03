@@ -21,6 +21,9 @@ EAT = timezone(timedelta(hours=3))
 
 class ReceiptError(ValueError):
     """A fixed reason code, safe to expose without logging bank response data."""
+    def __init__(self, reason, detail=None):
+        super().__init__(reason)
+        self.detail = detail
 
 
 def phone(value):
@@ -113,7 +116,19 @@ def fetch_receipt(reference):
             return parse_receipt(bytes(data).decode("utf-8-sig"))
     except ReceiptError:
         raise
-    except (HTTPError, URLError, TimeoutError, OSError, UnicodeError, ValueError):
+    except HTTPError as error:
+        raise ReceiptError("lookup_unavailable", f"http_{error.code}") from None
+    except URLError as error:
+        cause = error.reason
+        detail = ("certificate_verification" if isinstance(cause, ssl.SSLCertVerificationError) else
+                  "timeout" if isinstance(cause, TimeoutError) else
+                  "tls_connection" if isinstance(cause, ssl.SSLError) else "network_connection")
+        raise ReceiptError("lookup_unavailable", detail) from None
+    except TimeoutError:
+        raise ReceiptError("lookup_unavailable", "timeout") from None
+    except ssl.SSLError:
+        raise ReceiptError("lookup_unavailable", "tls_connection") from None
+    except (OSError, UnicodeError, ValueError):
         raise ReceiptError("lookup_unavailable") from None
 
 

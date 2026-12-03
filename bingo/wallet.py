@@ -323,6 +323,8 @@ class Wallet:
             report.update(receipts.check_receipt(bank, row["reference"], row["amount"], evidence["sender_phone"], rules, time.time()))
         except receipts.ReceiptError as exc:
             status, reason = "review", str(exc)
+            if exc.detail:
+                report["failure"] = exc.detail
         with self.engine._transaction() as db:
             current = db.execute("SELECT * FROM money_requests WHERE id=?", (request_id,)).fetchone()
             if not self._can_check(db, uid, current):
@@ -341,6 +343,28 @@ class Wallet:
                            (time.time(), "Automatically checked against the official Telebirr receipt.", request_id))
             db.execute("UPDATE deposit_messages SET status=?,reason=?,report=? WHERE request_id=?", (status, reason, json.dumps(report), request_id))
             return self._public(db.execute("SELECT * FROM money_requests WHERE id=?", (request_id,)).fetchone(), db)
+
+    def inspect_deposit(self, uid, request_id):
+        """Owner-only live receipt check with no request, ledger or balance writes."""
+        self._owner(uid)
+        with self.engine._transaction() as db:
+            row = db.execute("SELECT reference,amount,kind FROM money_requests WHERE id=?", (request_id,)).fetchone()
+            evidence = db.execute("SELECT sender_phone FROM deposit_messages WHERE request_id=?", (request_id,)).fetchone()
+            rules = self._verification_settings(db)
+            if not row or row["kind"] != "deposit" or not evidence:
+                raise GameError("Transaction-message deposit not found.", "forbidden")
+        started, report = time.monotonic(), {}
+        try:
+            bank = receipts.fetch_receipt(row["reference"])
+            report = {"source": receipts.receipt_url(row["reference"]), "receipt": bank}
+            report.update(receipts.check_receipt(bank, row["reference"], row["amount"], evidence["sender_phone"], rules, time.time()))
+            status, reason = "verified", "bank_details_match"
+        except receipts.ReceiptError as error:
+            status, reason = "review", str(error)
+            if error.detail:
+                report["failure"] = error.detail
+        return {"verification": status, "reason": reason, "bank_report": report,
+                "elapsed_seconds": round(time.monotonic() - started, 2), "read_only": True}
 
     def _can_check(self, db, uid, row):
         return (row["user_id"] == str(uid) or str(uid) == self.settings.owner_telegram_id or

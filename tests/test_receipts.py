@@ -9,6 +9,7 @@ from pathlib import Path
 import tempfile
 import threading
 import time
+import ssl
 import unittest
 from unittest.mock import patch
 from urllib.error import URLError
@@ -119,6 +120,17 @@ class ReceiptParserTests(unittest.TestCase):
                 receipts.fetch_receipt(REFERENCE)
         with self.assertRaises(receipts.ReceiptError):
             receipts.parse_receipt("x" * (receipts.MAX_BYTES + 1))
+
+    def test_transport_diagnostics_classify_errors_without_exposing_raw_details(self):
+        for error, detail in ((URLError(TimeoutError("private connection details")), "timeout"),
+                              (URLError(ssl.SSLCertVerificationError("private certificate details")), "certificate_verification"),
+                              (URLError(OSError("private network details")), "network_connection")):
+            with self.subTest(detail=detail), patch("bingo.receipts.build_opener") as factory:
+                factory.return_value.open.side_effect = error
+                with self.assertRaises(receipts.ReceiptError) as caught:
+                    receipts.fetch_receipt(REFERENCE)
+                self.assertEqual(str(caught.exception), "lookup_unavailable")
+                self.assertEqual(caught.exception.detail, detail)
 
 
 class MessageDepositTests(unittest.TestCase):
