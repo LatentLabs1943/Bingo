@@ -14,6 +14,7 @@ from bingo import links, receipts
 from bingo.config import Settings
 from bingo.engine import Engine, GameError
 from bingo.server import create_app
+from bingo.bot import reply_for
 from bingo.wallet import Wallet
 from tests import test_receipts as fixtures
 from tests.test_reference_deposits import headers
@@ -257,10 +258,64 @@ class LinksDepositTests(unittest.TestCase):
     def test_exception_expiring_during_lookup_cannot_credit(self):
         self.mode("automatic")
         bank,test=self.age_test()
-        with patch("bingo.links._request",return_value=(200,bank)), patch.object(self.wallet,"_receipt_age_test",side_effect=[test,None]):
+        check_receipt=receipts.check_receipt
+        def expire_after_bank_checks(*args, **kwargs):
+            result=check_receipt(*args, **kwargs)
+            with self.engine._transaction() as db:
+                test['expires']=time.time()-1
+                db.execute("UPDATE metadata SET value=? WHERE key='receipt_age_test'",(json.dumps(test),))
+            return result
+        with patch("bingo.links._request",return_value=(200,bank)), patch("bingo.wallet.receipts.check_receipt",side_effect=expire_after_bank_checks):
             request=self.submit()
         self.assertEqual(request["verification_reason"],"receipt_test_expired")
         self.assertEqual(self.wallet.state("200")["balance"],"0")
+
+    def test_saved_payer_api_requires_no_phone_only_for_the_scoped_test(self):
+        self.mode("automatic")
+        bank,test=self.age_test(sender_phone=fixtures.SENDER)
+        state=self.wallet.state("200")
+        self.assertEqual(state['receipt_test']['reference'],fixtures.REFERENCE)
+        self.assertNotIn(fixtures.SENDER,json.dumps(state))
+        self.assertIsNone(self.wallet.state("300").get('receipt_test'))
+        body={"message":fixtures.REFERENCE,"key":"saved-payer-test-key-001"}
+        with TestClient(create_app(self.settings)) as client, patch("bingo.links._request",return_value=(200,bank)) as lookup:
+            self.assertEqual(client.post('/api/wallet/deposits',headers=headers(300),json=body).status_code,409)
+            self.assertEqual(client.post('/api/wallet/deposits',headers=headers(200),json={**body,'message':'OTHERREF1'}).status_code,409)
+            lookup.assert_not_called()
+            result=client.post('/api/wallet/deposits',headers=headers(200),json=body)
+            self.assertEqual(result.status_code,200)
+            self.assertEqual(result.json()['status'],'approved')
+            self.assertEqual(client.post('/api/wallet/deposits',headers=headers(200),json=body).json()['id'],result.json()['id'])
+        self.assertEqual(self.wallet.state('200')['balance'],'250')
+        self.assertIsNone(self.wallet.state('200').get('receipt_test'))
+        with self.assertRaises(GameError):
+            self.wallet.deposit_from_reference('200','NEWTESTREF1',None,'normal-deposit-needs-phone')
+
+    def test_saved_payer_chat_asks_only_for_the_exact_reference(self):
+        self.mode("automatic")
+        bank,test=self.age_test(sender_phone=fixtures.SENDER)
+        def send(text,index,uid=200):
+            return reply_for({'update_id':index,'message':{'chat':{'id':uid,'type':'private'},'from':{'id':uid},'text':text}},self.settings,Engine(self.settings))
+        prompt=send('/deposit',21001)
+        self.assertIn('do not need to enter it',prompt['text'])
+        self.assertNotIn(fixtures.SENDER,prompt['text'])
+        self.assertIn("sender's full Telebirr phone",send('/deposit',21002,300)['text'])
+        with patch("bingo.links._request",return_value=(200,bank)) as lookup:
+            self.assertIn('only for',send('OTHERREF1',21003)['text'])
+            lookup.assert_not_called()
+            credited=send(fixtures.REFERENCE,21004)
+            self.assertIn('credited: 250.00',credited['text'])
+            self.assertEqual(send(fixtures.REFERENCE,21004),credited)
+        self.assertEqual(self.wallet.state('200')['balance'],'250')
+        self.assertIn("sender's full Telebirr phone",send('/deposit',21005)['text'])
+
+    def test_expired_saved_payer_test_does_not_skip_phone(self):
+        self.mode("automatic")
+        self.age_test(sender_phone=fixtures.SENDER,expires=time.time()-1)
+        self.assertIsNone(self.wallet.state('200').get('receipt_test'))
+        with patch('bingo.links._request') as lookup, self.assertRaises(GameError):
+            self.wallet.deposit_from_reference('200',fixtures.REFERENCE,None,'expired-saved-payer-test')
+        lookup.assert_not_called()
 
 
 if __name__=="__main__":

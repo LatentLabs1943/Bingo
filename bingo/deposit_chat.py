@@ -3,7 +3,7 @@ import time
 import uuid
 
 from .engine import GameError
-from .receipts import ReceiptError, phone
+from .receipts import ReceiptError, phone, message_reference
 from .wallet import Wallet
 from .profiles import Profiles
 
@@ -49,6 +49,12 @@ def _reply(update, settings, engine):
             if not wallet._instructions(db).strip():
                 return {"chat_id": chat["id"], "text": "The owner has not configured a receiving account yet."}
             db.execute("DELETE FROM registration_chats WHERE user_id=?", (uid,))
+            test = wallet._receipt_test_payer(db, uid)
+            if test:
+                db.execute("INSERT INTO deposit_chats(user_id,step,amount,sender_phone,request_key,expires) VALUES (?,'test_message',?,?,?,?) "
+                           "ON CONFLICT (user_id) DO UPDATE SET step='test_message',amount=excluded.amount,sender_phone=excluded.sender_phone,request_key=excluded.request_key,expires=excluded.expires",
+                           (uid, test["reference"], test["sender_phone"], uuid.uuid4().hex, min(now + 1800, test["expires"])))
+                return {"chat_id": chat["id"], "text": f"Temporary receipt test: send {test['reference']}. The payer phone saved with the original deposit will be used; you do not need to enter it. This exception is for this receipt only and can credit once."}
             db.execute("INSERT INTO deposit_chats(user_id,step,request_key,expires) VALUES (?,'phone',?,?) "
                        "ON CONFLICT (user_id) DO UPDATE SET step='phone',amount=NULL,sender_phone=NULL,request_key=excluded.request_key,expires=excluded.expires",
                        (uid, uuid.uuid4().hex, now + 1800))
@@ -77,7 +83,9 @@ def _reply(update, settings, engine):
                 db.execute("UPDATE deposit_chats SET step='message',sender_phone=? WHERE user_id=? AND request_key=? AND step='phone'", (number, uid, state["request_key"]))
                 instructions = wallet._instructions(db)
             answer = f"Transfer using these receiving details:\n\n{instructions}\n\nThen send the transaction ID, receipt link, or confirmation message. Only the ID is extracted from your message. The amount, names, masked phone numbers, date and status come from the official receipt. Service fees are not credited."
-        elif state["step"] == "message":
+        elif state["step"] in ("message", "test_message"):
+            if state["step"] == "test_message" and message_reference(text) != state["amount"]:
+                raise GameError(f"This test is only for {state['amount']}. Use /canceldeposit to leave the test.")
             result = wallet.deposit_from_reference(uid, text, state["sender_phone"], state["request_key"])
             with engine._transaction() as db:
                 db.execute("UPDATE deposit_chats SET step='done' WHERE user_id=? AND request_key=?", (uid, state["request_key"]))
