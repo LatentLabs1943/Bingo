@@ -182,6 +182,30 @@ class Wallet:
         row = db.execute("SELECT value FROM metadata WHERE key='deposit_verification'").fetchone()
         return json.loads(row[0]) if row else {"mode": "manual", "recipient_phone": "", "recipient_name": ""}
 
+    def _receipt_age_test(self, db, request, now):
+        """A server-provisioned, one-use exception for one account/reference/date.
+
+        Expires within an hour without a worker. Ordinary owner settings cannot
+        create it, and approval consumes it under the same lock as crediting.
+        """
+        row = db.execute("SELECT value FROM metadata WHERE key='receipt_age_test'").fetchone()
+        if not row:
+            return None
+        try:
+            test = json.loads(row[0])
+            if (not isinstance(test, dict) or
+                    set(test) != {"reference", "user_id", "amount", "paid_at", "created", "expires", "authorized_by"} or
+                    not self.settings.owner_telegram_id or test["authorized_by"] != self.settings.owner_telegram_id or
+                    test["reference"] != request["reference"] or test["user_id"] != request["user_id"] or
+                    Fraction(test["amount"]) != Fraction(request["amount"]) or
+                    any(type(test[key]) not in (int, float) for key in ("created", "expires", "paid_at")) or
+                    not now - 3600 <= test["created"] <= now < test["expires"] <= test["created"] + 3600 or
+                    not 0 < test["paid_at"] < now - 86400):
+                return None
+            return test
+        except (ValueError, TypeError, ZeroDivisionError):
+            return None
+
     def state(self, uid):
         self._enabled()
         with self.engine._transaction() as db:
@@ -315,6 +339,7 @@ class Wallet:
                 raise GameError("Deposit request not found.", "forbidden")
             evidence = db.execute("SELECT * FROM deposit_messages WHERE request_id=?", (request_id,)).fetchone()
             rules = self._verification_settings(db)
+            age_test = self._receipt_age_test(db, row, now)
             if not evidence or row["status"] != "pending" or rules["mode"] == "manual":
                 return self._public(row, db)
             if evidence["attempts"] >= 5 or (evidence["checked"] is not None and now - evidence["checked"] < 60):
@@ -326,7 +351,10 @@ class Wallet:
         try:
             bank = self._fetch_receipt(row["reference"]) if _bank is None else _bank
             report = {"source": receipts.receipt_url(row["reference"]), "receipt": bank}
-            report.update(receipts.check_receipt(bank, row["reference"], row["amount"], evidence["sender_phone"], rules, time.time()))
+            report.update(receipts.check_receipt(bank, row["reference"], row["amount"], evidence["sender_phone"], rules, time.time(),
+                                                allowed_old_payment_at=age_test["paid_at"] if age_test else None))
+            if age_test and report["paid_at"] == age_test["paid_at"]:
+                report["receipt_age_test"] = True
         except receipts.ReceiptError as exc:
             status, reason = "review", str(exc)
             if exc.detail:
@@ -340,6 +368,8 @@ class Wallet:
                 return self._public(current, db)
             if self._verification_settings(db) != rules:
                 status, reason, report = "review", "settings_changed", {}
+            if report.get("receipt_age_test") and self._receipt_age_test(db, current, time.time()) != age_test:
+                status, reason, report = "review", "receipt_test_expired", {}
             if status == "verified" and rules["mode"] == "automatic":
                 # The owner accepts the first claim of a valid, unused receipt.
                 # Global reference uniqueness and this transaction prevent a
@@ -347,6 +377,11 @@ class Wallet:
                 change_balance(db, row["user_id"], Fraction(row["amount"]), "deposit", time.time(), request_id=request_id)
                 db.execute("UPDATE money_requests SET status='approved',reviewed=?,reviewer='system:telebirr',note=? WHERE id=?",
                            (time.time(), "Automatically checked against the official Telebirr receipt.", request_id))
+                if report.get("receipt_age_test"):
+                    db.execute("DELETE FROM metadata WHERE key='receipt_age_test'")
+                    db.execute("INSERT INTO owner_events(user_id,action,target,created) VALUES (?,?,?,?)",
+                               (age_test["authorized_by"], "receipt_age_test_used",
+                                json.dumps({"request_id": request_id, **age_test}), time.time()))
             db.execute("UPDATE deposit_messages SET status=?,reason=?,report=? WHERE request_id=?", (status, reason, json.dumps(report), request_id))
             return self._public(db.execute("SELECT * FROM money_requests WHERE id=?", (request_id,)).fetchone(), db)
 
@@ -354,16 +389,18 @@ class Wallet:
         """Owner-only live receipt check with no request, ledger or balance writes."""
         self._owner(uid)
         with self.engine._transaction() as db:
-            row = db.execute("SELECT reference,amount,kind FROM money_requests WHERE id=?", (request_id,)).fetchone()
+            row = db.execute("SELECT reference,amount,kind,user_id FROM money_requests WHERE id=?", (request_id,)).fetchone()
             evidence = db.execute("SELECT sender_phone FROM deposit_messages WHERE request_id=?", (request_id,)).fetchone()
             rules = self._verification_settings(db)
             if not row or row["kind"] != "deposit" or not evidence:
                 raise GameError("Transaction-message deposit not found.", "forbidden")
+            age_test = self._receipt_age_test(db, row, time.time())
         started, report = time.monotonic(), {}
         try:
             bank = self._fetch_receipt(row["reference"])
             report = {"source": receipts.receipt_url(row["reference"]), "receipt": bank}
-            report.update(receipts.check_receipt(bank, row["reference"], row["amount"], evidence["sender_phone"], rules, time.time()))
+            report.update(receipts.check_receipt(bank, row["reference"], row["amount"], evidence["sender_phone"], rules, time.time(),
+                                                allowed_old_payment_at=age_test["paid_at"] if age_test else None))
             status, reason = "verified", "bank_details_match"
         except receipts.ReceiptError as error:
             status, reason = "review", str(error)
