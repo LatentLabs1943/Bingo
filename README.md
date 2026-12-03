@@ -51,6 +51,8 @@ In automatic mode, the owner accepts the first claim of a valid unused receipt, 
 
 Verification runs outside the room transaction. Final approval rechecks the request and owner settings under the same database lock used for ledger changes. Admin rejection or a settings change during a lookup prevents automatic crediting. Checks are limited to five attempts per request, at least a minute apart. A player can retry their own message request; staff can retry requests they are authorized to review. Staff can view the sanitized message and bank-report summary for pending deposits; only the owner can view archived evidence. Tests use synthetic messages and mocked bank responses; no test transfers money.
 
+For diagnosis, the owner-only `GET /api/owner/funding/{request_id}/inspect` fetches and checks a saved receipt, including an already approved deposit, without updating the request, its stored evidence, or any wallet/ledger balance. Transport failures include a sanitized category (timeout, certificate verification, TLS connection, network connection, or HTTP status) rather than raw exception text.
+
 ## Run the browser demo
 
 Python 3.11+ is required. In PowerShell, from this directory:
