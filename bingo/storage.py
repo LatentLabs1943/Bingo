@@ -81,6 +81,17 @@ CREATE TABLE IF NOT EXISTS deposit_chats (
     user_id TEXT PRIMARY KEY REFERENCES users(id), step TEXT NOT NULL,
     amount TEXT, sender_phone TEXT, request_key TEXT NOT NULL, expires {timestamp} NOT NULL
 );
+CREATE TABLE IF NOT EXISTS deposit_jobs (
+    id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id),
+    reference TEXT NOT NULL UNIQUE, sender_phone TEXT NOT NULL,
+    idempotency_key TEXT NOT NULL UNIQUE, created {timestamp} NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending', attempts INTEGER NOT NULL DEFAULT 0,
+    checked {timestamp}, next_attempt {timestamp} NOT NULL DEFAULT 0,
+    lease_token TEXT, lease_until {timestamp}, reason TEXT NOT NULL DEFAULT '',
+    report TEXT NOT NULL DEFAULT '{{}}', request_id TEXT REFERENCES money_requests(id),
+    reviewed {timestamp}, reviewer TEXT, note TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS deposit_job_ready ON deposit_jobs(status,next_attempt,created);
 CREATE TABLE IF NOT EXISTS deposit_chat_replies (
     update_id BIGINT PRIMARY KEY, user_id TEXT NOT NULL,
     reply TEXT NOT NULL, created {timestamp} NOT NULL

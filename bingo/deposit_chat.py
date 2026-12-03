@@ -82,8 +82,11 @@ def _reply(update, settings, engine):
             with engine._transaction() as db:
                 db.execute("UPDATE deposit_chats SET step='done' WHERE user_id=? AND request_key=?", (uid, state["request_key"]))
             from fractions import Fraction
-            value = f"{float(Fraction(result['amount'])):.2f}"
-            answer = f"Deposit credited: {value} credits. Open Bingo to see your balance." if result["status"] == "approved" else f"Deposit saved for verification/admin review: {value} birr from the receipt. Open Deposit in Bingo to see its status."
+            if result.get("queued"):
+                answer = "Deposit saved. Your receipt is queued for automatic verification. The verified amount will be credited once the checks pass. Open Deposit in Bingo to see its status."
+            else:
+                value = f"{float(Fraction(result['amount'])):.2f}"
+                answer = f"Deposit credited: {value} credits. Open Bingo to see your balance." if result["status"] == "approved" else f"Deposit saved for verification/admin review: {value} birr from the receipt. Open Deposit in Bingo to see its status."
         else:
             answer = "Your deposit request is already saved. Check Deposit in Bingo, or use /deposit for a new transfer."
     except (GameError, ReceiptError) as exc:
