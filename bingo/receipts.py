@@ -97,19 +97,14 @@ class _NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def fetch_receipt(reference, *, timeout_seconds=None, budget_seconds=None):
-    timeout_seconds = LOOKUP_TIMEOUT_SECONDS if timeout_seconds is None else timeout_seconds
-    budget_seconds = LOOKUP_BUDGET_SECONDS if budget_seconds is None else budget_seconds
-    if any(type(value) not in (int, float) or not 0 < value <= 120
-           for value in (timeout_seconds, budget_seconds)):
-        raise ValueError("Receipt timeouts must be between 0 and 120 seconds.")
-    deadline = time.monotonic() + budget_seconds
+def fetch_receipt(reference):
+    deadline = time.monotonic() + LOOKUP_BUDGET_SECONDS
     for attempt in range(2):
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise ReceiptError("lookup_unavailable", "timeout")
         try:
-            return _fetch_receipt_once(reference, min(timeout_seconds, remaining), deadline)
+            return _fetch_receipt_once(reference, min(LOOKUP_TIMEOUT_SECONDS, remaining), deadline)
         except ReceiptError as error:
             transient = error.detail in ("timeout", "network_connection", "tls_connection", "http_429", "http_500", "http_502", "http_503", "http_504")
             if attempt or not transient or time.monotonic() >= deadline:
