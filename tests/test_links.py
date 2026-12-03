@@ -1,0 +1,188 @@
+from dataclasses import replace
+from email.message import Message
+import io
+import json
+import time
+import unittest
+from unittest.mock import patch
+from urllib.error import URLError
+
+from fastapi.testclient import TestClient
+
+from bingo import links, receipts
+from bingo.config import Settings
+from bingo.engine import Engine, GameError
+from bingo.server import create_app
+from bingo.wallet import Wallet
+from tests import test_receipts as fixtures
+from tests.test_reference_deposits import headers
+
+KEY = "vk_live_UNIT_TEST_ONLY_not_a_real_key"
+
+
+def envelope(reference=fixtures.REFERENCE):
+    bank = fixtures.bank_fields(reference)
+    return {"ok": True, "providerKey": "telebirr", "resolvedUrl": receipts.receipt_url(reference),
+            "httpStatus": 200, "cached": False,
+            "receipt": {"source": "telebirr-html", **{source:bank[field] for field,source in links.FIELDS.items()},
+                        "serviceFee": "1.74 Birr", "serviceFeeVAT": "0.26 Birr", "totalPaidAmount": "252 Birr"}}
+
+
+class Response(io.BytesIO):
+    def __init__(self, data, status=200):
+        super().__init__(json.dumps(data).encode())
+        self.code = status
+        self.headers = Message()
+        self.headers["Content-Type"] = "application/json; charset=utf-8"
+
+
+class LinksClientTests(unittest.TestCase):
+    def test_authenticated_fixed_host_lookup_uses_only_reference_and_settled_amount(self):
+        with patch("bingo.links.build_opener") as factory:
+            factory.return_value.open.return_value = Response(envelope())
+            result = links.fetch_receipt(fixtures.REFERENCE, KEY)
+            request = factory.return_value.open.call_args.args[0]
+            self.assertEqual(request.full_url, "https://links.et/api/verify")
+            self.assertEqual(request.get_header("X-api-key"), KEY)
+            self.assertEqual(json.loads(request.data), {"reference":fixtures.REFERENCE,"waitMs":3000})
+            self.assertTrue(request.get_header("Idempotency-key"))
+            self.assertTrue(any(isinstance(h,receipts._NoRedirect) for h in factory.call_args.args))
+        self.assertEqual(result["provider"], "links.et")
+        self.assertEqual(receipts.settled_amount(result), "250.00")
+        self.assertEqual(result["receiver_name"], "Sample Receiver")
+
+    def test_pending_request_polls_only_fixed_host_and_keeps_same_request_id(self):
+        remote = "12345678-1234-1234-1234-123456789abc"
+        pending = {"requestId":remote,"statusUrl":"https://untrusted.invalid/collect-key"}
+        with patch("bingo.links.build_opener") as factory, patch("bingo.links.time.sleep"):
+            factory.return_value.open.side_effect = [Response(pending,202),Response(envelope())]
+            links.fetch_receipt(fixtures.REFERENCE,KEY)
+        urls = [c.args[0].full_url for c in factory.return_value.open.call_args_list]
+        self.assertEqual(urls,["https://links.et/api/verify","https://links.et/api/verify/"+remote])
+
+    def test_pending_deadline_and_invalid_request_ids_fail_without_creditable_data(self):
+        pending = {"requestId":"12345678-1234-1234-1234-123456789abc"}
+        with patch("bingo.links._request",return_value=(202,pending)), patch("bingo.links.time.monotonic",side_effect=[0,31]):
+            with self.assertRaises(receipts.ReceiptError) as error:
+                links.fetch_receipt(fixtures.REFERENCE,KEY)
+        self.assertEqual(error.exception.detail,"links_timeout")
+        with patch("bingo.links._request",return_value=(202,{"requestId":"../../credentials"})) as request:
+            with self.assertRaises(receipts.ReceiptError):
+                links.fetch_receipt(fixtures.REFERENCE,KEY)
+            self.assertEqual(request.call_count,1)
+
+    def test_auth_quota_and_network_errors_never_expose_keys_or_private_messages(self):
+        for status,code,detail in ((401,"invalid_key","links_authentication"),
+                                   (429,"quota_exceeded","links_quota_exceeded"),
+                                   (429,"rate_limited","links_rate_limited"),
+                                   (400,"invalid_request","links_invalid_request"),
+                                   (502,None,"links_upstream_unavailable")):
+            with self.subTest(status=status,code=code), patch("bingo.links._request",return_value=(status,{"error":{"code":code,"message":KEY}})):
+                with self.assertRaises(receipts.ReceiptError) as error:
+                    links.fetch_receipt(fixtures.REFERENCE,KEY)
+                self.assertEqual(error.exception.detail,detail)
+                self.assertNotIn(KEY,str(error.exception))
+        with patch("bingo.links.build_opener") as factory:
+            factory.return_value.open.side_effect = URLError(KEY)
+            with self.assertRaises(receipts.ReceiptError) as error:
+                links.fetch_receipt(fixtures.REFERENCE,KEY)
+            self.assertEqual(error.exception.detail,"links_network_connection")
+            self.assertNotIn(KEY,str(error.exception))
+
+    def test_wrong_source_missing_amount_or_malformed_fields_are_rejected(self):
+        variants = []
+        for field,value in (("providerKey","cbe"),("resolvedUrl","https://untrusted.invalid/receipt"),("httpStatus",502),("ok",False)):
+            data=envelope(); data[field]=value; variants.append(data)
+        for field,value in (("source","decoded-qr"),("settledAmount",None),("settledAmount",""),("settledAmount","250 USD"),("receiptNo","OTHERREF1"),("paymentDate",None)):
+            data=envelope(); data["receipt"][field]=value; variants.append(data)
+        for data in variants:
+            with self.subTest(data=data), self.assertRaises(receipts.ReceiptError):
+                links.normalize(data,fixtures.REFERENCE)
+
+    def test_oversized_or_non_json_responses_are_not_receipts(self):
+        for body in (Response("x"*(receipts.MAX_BYTES+1)),Response(envelope())):
+            if len(body.getvalue()) <= receipts.MAX_BYTES:
+                body.headers.replace_header("Content-Type","text/html")
+            with patch("bingo.links.build_opener") as factory:
+                factory.return_value.open.return_value=body
+                with self.assertRaises(receipts.ReceiptError):
+                    links.fetch_receipt(fixtures.REFERENCE,KEY)
+
+    def test_invalid_reference_or_configuration_never_sends_a_key(self):
+        with patch("bingo.links.build_opener") as factory:
+            for reference,key in (("../../secret",KEY),(fixtures.REFERENCE,""),(fixtures.REFERENCE,KEY+"\nheader")):
+                with self.assertRaises(receipts.ReceiptError):
+                    links.fetch_receipt(reference,key)
+            factory.assert_not_called()
+        with self.assertRaises(ValueError):
+            Settings(receipt_provider="links")
+        self.assertNotIn(KEY,repr(Settings(receipt_provider="links",links_api_key=KEY)))
+
+
+class LinksDepositTests(unittest.TestCase):
+    setUp = fixtures.MessageDepositTests.setUp
+    mode = fixtures.MessageDepositTests.mode
+
+    def make_settings(self,path):
+        return replace(fixtures.MessageDepositTests.make_settings(self,path),receipt_provider="links",links_api_key=KEY)
+
+    def submit(self,uid="200",reference=fixtures.REFERENCE,key="links-deposit-key-001"):
+        return self.wallet.deposit_from_reference(uid,reference,fixtures.SENDER,key)
+
+    def test_real_deposit_path_credits_net_amount_once_and_never_calls_direct_host(self):
+        self.mode("automatic")
+        with patch("bingo.links._request",return_value=(200,envelope())) as api, patch("bingo.receipts.fetch_receipt") as direct:
+            request=self.submit()
+            self.assertEqual(self.submit()["id"],request["id"])
+            self.assertEqual(api.call_count,1)
+            direct.assert_not_called()
+        self.assertEqual(request["status"],"approved")
+        self.assertEqual(self.wallet.state("200")["balance"],"250")
+        with self.engine._transaction() as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM wallet_ledger WHERE request_id=?",(request["id"],)).fetchone()[0],1)
+
+    def test_provider_success_flags_do_not_override_wrong_receiving_or_payment_details(self):
+        self.mode("automatic")
+        for index,(field,value) in enumerate((("creditedPartyName","Other Receiver"),("payerTelebirrNo","2519****9999"),
+                                               ("transactionStatus","Pending"),("paymentDate","01-01-2020 00:00:00"))):
+            reference=f"TESTLINK{index}1"
+            data=envelope(reference); data["receipt"][field]=value
+            data["receiverCheck"]={"match":True}; data["history"]={"checkedBefore":False}
+            with patch("bingo.links._request",return_value=(200,data)):
+                result=self.submit(reference=reference,key=f"links-mismatch-key-{index}")
+            self.assertEqual(result["status"],"pending")
+            self.assertEqual(result["verification"],"review")
+        self.assertEqual(self.wallet.state("200")["balance"],"0")
+
+    def test_provider_failure_does_not_invent_an_amount_or_fall_back_to_direct(self):
+        self.mode("automatic")
+        with patch("bingo.links._request",return_value=(429,{"error":{"code":"quota_exceeded"}})), patch("bingo.receipts.fetch_receipt") as direct:
+            with self.assertRaises(GameError) as error:
+                self.submit()
+            self.assertEqual(error.exception.code,"receipt_unavailable")
+            direct.assert_not_called()
+        self.assertEqual(self.wallet.state("200")["requests"],[])
+        self.assertEqual(self.wallet.state("200")["balance"],"0")
+
+    def test_live_owner_inspection_fetches_links_without_recrediting_approved_deposit(self):
+        self.mode("automatic")
+        with patch("bingo.links._request",return_value=(200,envelope())):
+            request=self.submit()
+            before=self.wallet.state("200")
+            with TestClient(create_app(self.settings)) as client:
+                response=client.get(f"/api/owner/funding/{request['id']}/inspect",headers=headers(1234))
+            self.assertEqual(response.status_code,200)
+            self.assertEqual(response.json()["bank_report"]["receipt"]["provider"],"links.et")
+            self.assertTrue(response.json()["read_only"])
+            self.assertEqual(self.wallet.state("200"),before)
+
+    def test_public_and_owner_api_responses_never_expose_the_provider_key(self):
+        with TestClient(create_app(self.settings)) as client:
+            for path,auth in (("/api/config",{}),("/api/owner/settings",headers(1234)),("/api/wallet",headers(200))):
+                response=client.get(path,headers=auth)
+                self.assertEqual(response.status_code,200)
+                self.assertNotIn(KEY,response.text)
+
+
+if __name__=="__main__":
+    unittest.main()

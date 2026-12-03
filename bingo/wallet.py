@@ -44,6 +44,12 @@ class Wallet:
         if self.settings.funds_mode != "manual":
             raise GameError("Manual funding is not enabled.", "funding_disabled")
 
+    def _fetch_receipt(self, reference):
+        if self.settings.receipt_provider == "links":
+            from .links import fetch_receipt
+            return fetch_receipt(reference, self.settings.links_api_key)
+        return receipts.fetch_receipt(reference)
+
     def _admin(self, db, uid):
         if not self.engine._is_admin(db, uid):
             raise GameError("Administrator access is required.", "forbidden")
@@ -221,7 +227,7 @@ class Wallet:
         # Fetch outside the room lock, before an amount-bearing request exists.
         # Unavailable/invalid receipts cannot create an invented amount to approve.
         try:
-            bank = receipts.fetch_receipt(reference)
+            bank = self._fetch_receipt(reference)
             amount = receipts.settled_amount(bank)
         except receipts.ReceiptError:
             raise GameError("The official Telebirr receipt could not be read. No credits were added. Try again or submit a screenshot for manual review.", "receipt_unavailable") from None
@@ -318,7 +324,7 @@ class Wallet:
         # External I/O must never hold the room/database lock.
         report, status, reason = {}, "verified", "bank_details_match"
         try:
-            bank = receipts.fetch_receipt(row["reference"]) if _bank is None else _bank
+            bank = self._fetch_receipt(row["reference"]) if _bank is None else _bank
             report = {"source": receipts.receipt_url(row["reference"]), "receipt": bank}
             report.update(receipts.check_receipt(bank, row["reference"], row["amount"], evidence["sender_phone"], rules, time.time()))
         except receipts.ReceiptError as exc:
@@ -355,7 +361,7 @@ class Wallet:
                 raise GameError("Transaction-message deposit not found.", "forbidden")
         started, report = time.monotonic(), {}
         try:
-            bank = receipts.fetch_receipt(row["reference"])
+            bank = self._fetch_receipt(row["reference"])
             report = {"source": receipts.receipt_url(row["reference"]), "receipt": bank}
             report.update(receipts.check_receipt(bank, row["reference"], row["amount"], evidence["sender_phone"], rules, time.time()))
             status, reason = "verified", "bank_details_match"
