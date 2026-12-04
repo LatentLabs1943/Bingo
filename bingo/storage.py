@@ -28,6 +28,10 @@ CREATE TABLE IF NOT EXISTS rounds (
     id TEXT PRIMARY KEY, created {timestamp} NOT NULL, data TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS round_created ON rounds(created DESC);
+CREATE TABLE IF NOT EXISTS game_rooms (
+    id TEXT PRIMARY KEY, round_id TEXT NOT NULL REFERENCES rounds(id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS game_room_round ON game_rooms(round_id);
 CREATE TABLE IF NOT EXISTS entries (
     round_id TEXT NOT NULL REFERENCES rounds(id),
     card_id INTEGER NOT NULL REFERENCES cards(id),

@@ -75,7 +75,7 @@ class Wallet:
             return f"Telebirr\nAccount name: {name}\nPhone: +{number}"
         return ""
 
-    def members(self, uid):
+    def members(self, uid, room_id=None):
         self._owner(uid)
         with self.engine._transaction() as db:
             added = {row["user_id"]: row for row in db.execute("SELECT * FROM admin_members").fetchall()}
@@ -101,7 +101,7 @@ class Wallet:
                               for mode, totals in income.items()},
                     "house_rounds": [dict(row) for row in db.execute("SELECT * FROM house_ledger ORDER BY created DESC,round_id DESC LIMIT 20").fetchall()],
                     "users_count": db.execute("SELECT COUNT(*) FROM users").fetchone()[0],
-                    "current_round": self.engine._admin_snapshot(db, owner=True)["current_round"],
+                    "current_round": self.engine._admin_snapshot(db, owner=True, room_id=room_id)["current_round"],
                     "activity": [dict(row) for row in db.execute("SELECT * FROM owner_events ORDER BY id DESC LIMIT 20").fetchall()]}
 
     def update_members(self, uid, member=None, remove=False, instructions=None, verification=None):
