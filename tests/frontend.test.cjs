@@ -15,17 +15,19 @@ const walletScript = fs.readFileSync(path.join(root, "web/wallet.js"), "utf8");
 const roundId = "a".repeat(32);
 const cells = [1,16,31,46,61,2,17,32,47,62,3,18,0,48,63,4,19,34,49,64,5,20,35,50,65];
 
-async function setup({manual = false, admin = false, owner = admin, seatLimit = 20, automatic = true, telegramView = ""} = {}) {
+async function setup({manual = false, admin = false, owner = admin, seatLimit = 20, automatic = true, telegramView = "", chooseStake = true} = {}) {
   const dom = new JSDOM(markup, {url: "http://localhost:8000/?view=" + encodeURIComponent(telegramView), runScripts: "outside-only", pretendToBeVisual: true});
   const w = dom.window;
   if (process.env.BINGO_TEST_THEME) w.localStorage.setItem("bingo-theme", process.env.BINGO_TEST_THEME);
   let state = {
-    game: {id: roundId, phase:"registration", called:[], pool:"8", ...(owner ? {gross_pool:"10",house_fee:"2"} : {}), house_cut_percent:20, winners:[], reserved:[2], players:1,
+    game: {id: roundId, room_id:"main", phase:"registration", called:[], pool:"8", ...(owner ? {gross_pool:"10",house_fee:"2"} : {}), house_cut_percent:20, winners:[], reserved:[2], players:1,
       my_cards:[], deadline:Date.now()/1000+60, server_time:Date.now()/1000, entry_credits:10,
       call_interval:6, registration_seconds:60, result_seconds:20, seat_limit:seatLimit, min_players:2,
       waiting_for_players:true, draw_mode:"full_75", draw_pool_size:75, funds_mode:manual ? "manual" : "practice"},
     user:{name:"<img src=x onerror=alert(1)>", balance:"1000", automatic, is_admin:admin, is_owner:owner, telegram_id:"1234"},
   };
+  const rooms={main:state.game,"choice-2":{...JSON.parse(JSON.stringify(state.game)),id:"b".repeat(32),room_id:"choice-2",entry_credits:20,reserved:[],players:0}};
+  let stakeConfig={version:0,choices:[{id:"main",amount:10},{id:"choice-2",amount:20}]};
   let members = [{id:"300",name:"<img src=x>",active:true,source:"environment"}];
   let verification = {mode:"manual",recipient_phone:"",recipient_name:""};
   const ownerData = () => ({owner:"1234",admins:members.filter(m => m.active).map(m => m.id),members, instructions:"Receiving account",
@@ -37,10 +39,17 @@ async function setup({manual = false, admin = false, owner = admin, seatLimit = 
   w.AbortSignal.timeout = () => undefined;
   w.fetch = async (url, options) => {
     requests.push([url, options]);
+    const requestedRoom = new URL(url,"http://localhost").searchParams.get("room") || "main";
+    url=url.split("?")[0];
     let value;
     let status = 200;
     if (url === "/api/config") value = {demo_mode:!manual, funds_mode:manual ? "manual" : "practice", rules:{en:"English rules", am:"የጨዋታ ህጎች"}};
-    else if (url === "/api/session" || url === "/api/state") value = state;
+    else if (url === "/api/session" || url === "/api/state") value = {...state,game:rooms[requestedRoom]||state.game};
+    else if (url === "/api/stakes") value = {version:stakeConfig.version,choices:stakeConfig.choices.map(c=>({...c,next_amount:c.amount,players:rooms[c.id]?.players||0,my_cards:0})),can_edit:state.user.is_owner};
+    else if (url === "/api/admin/stakes") {
+      if (options.method === "PUT") {const data=JSON.parse(options.body);stakeConfig={version:data.version+1,choices:data.choices.map((c,i)=>({...c,id:c.id||"new-stake-"+i}))};}
+      value={...stakeConfig,can_edit:state.user.is_owner};
+    }
     else if (url.startsWith("/api/cards/")) value = {id:Number(url.split("/").at(-1)), cells};
     else if (url === "/api/admin/settings") {
       value = {version:1, can_edit_price:state.user.is_owner, settings:{seat_limit:20,min_players:2,registration_seconds:60,call_interval_seconds:6,result_seconds:20,...(state.user.is_owner ? {entry_credits:10} : {}),draw_mode:"full_75"}};
@@ -57,11 +66,12 @@ async function setup({manual = false, admin = false, owner = admin, seatLimit = 
     else if (url === "/api/owner/cancel-round") { state.game.phase="finished";state.game.reason="owner_cancelled";state.game.cancellation_note=JSON.parse(options.body).note;state.game.pool="0";state.game.house_fee="0";value=state; }
     else {
       const body = JSON.parse(options.body);
+      const game=Object.values(rooms).find(g=>g.id===body.round_id)||state.game;
       if (url.endsWith("/select")) {
-        if (state.game.reserved.includes(body.card_id)) { status = 409; value = {detail:"Card is taken"}; }
+        if (game.reserved.includes(body.card_id)) { status = 409; value = {detail:"Card is taken"}; }
         else {
-          state.game.my_cards.push({id:body.card_id, cells, marks:[12], winning_cells:[]});
-          state.game.reserved.push(body.card_id); state.user.balance = "990"; value = state;
+          game.my_cards.push({id:body.card_id, cells, marks:[12], winning_cells:[]});
+          game.reserved.push(body.card_id); state.user.balance = "990"; value = {...state,game};
         }
       } else if (url.endsWith("/release")) {
         state.game.my_cards = state.game.my_cards.filter(c => c.id !== body.card_id);
@@ -84,9 +94,54 @@ async function setup({manual = false, admin = false, owner = admin, seatLimit = 
   w.eval(script + '\n' + adminScript + '\n' + walletScript + '\nwindow.__refreshForTest = () => enqueue(async () => acceptState(await api("/api/state")));');
   const flush = async () => { for (let i=0;i<8;i++) await new Promise(resolve => setImmediate(resolve)); };
   await flush();
+  if (chooseStake) { w.document.querySelector('#stake-choices [data-room="main"]')?.click(); await flush(); }
   return {w, requests, flush, close:() => dom.window.close(),
     setState: async (mutate) => { mutate(state); await w.__refreshForTest(); await flush(); }};
 }
+
+test("players choose a stake before entering its room and can return to the choices", async () => {
+  const app=await setup({manual:true,chooseStake:false});
+  try {
+    const d=app.w.document;
+    assert.equal(d.getElementById("stake-lobby").hidden,false);
+    assert.equal(d.getElementById("game-room").hidden,true);
+    assert.equal(d.querySelectorAll("#stake-choices button").length,2);
+    assert.match(d.getElementById("stake-choices").textContent,/Play 10.*Play 20/s);
+    d.querySelector('#stake-choices [data-room="choice-2"]').click(); await app.flush();
+    assert.equal(d.getElementById("stake-lobby").hidden,true);
+    assert.equal(d.getElementById("game-room").hidden,false);
+    assert.equal(d.getElementById("entry").textContent,"20");
+    d.querySelector('#number-board [data-focus="board-1"]').click(); await app.flush();
+    d.getElementById("reserve-button").click(); await app.flush();
+    const request=app.requests.find(([url])=>url==="/api/actions/select");
+    assert.equal(JSON.parse(request[1].body).round_id,"b".repeat(32));
+    d.getElementById("change-stake").click(); await app.flush();
+    assert.equal(d.getElementById("stake-lobby").hidden,false);
+    assert.equal(d.getElementById("game-room").hidden,true);
+  } finally {app.close();}
+});
+
+test("owner manages a variable list of stake amounts through room controls", async () => {
+  const app=await setup({manual:true,admin:true});
+  try {
+    const d=app.w.document;
+    d.getElementById("admin-button").click(); await app.flush();
+    const form=d.getElementById("stake-settings-form");
+    assert.equal(form.hidden,false);
+    assert.equal(d.querySelectorAll("#stake-setting-rows input").length,2);
+    d.getElementById("add-stake").click();
+    const inputs=d.querySelectorAll("#stake-setting-rows input");inputs[1].value="25";inputs[2].value="50";
+    form.dispatchEvent(new app.w.Event("submit",{cancelable:true}));await app.flush();
+    const request=app.requests.find(([url,options])=>url==="/api/admin/stakes"&&options.method==="PUT");
+    assert.deepEqual(JSON.parse(request[1].body),{version:0,choices:[{id:"main",amount:10},{id:"choice-2",amount:25},{id:null,amount:50}]});
+    assert.match(d.getElementById("stake-settings-status").textContent,/saved/i);
+    assert.equal(d.querySelectorAll("#stake-choices button").length,3);
+    d.querySelector("#stake-setting-rows button").click();
+    assert.equal(d.querySelectorAll("#stake-setting-rows input").length,2);
+    await app.setState(state=>{state.user.is_owner=false;});
+    assert.equal(form.hidden,true);assert.equal(d.getElementById("stake-setting-rows").children.length,0);
+  } finally {app.close();}
+});
 
 test("Telegram Withdraw opens its form once after authentication", async () => {
   const app = await setup({manual:true, telegramView:"withdrawal"});
@@ -209,7 +264,7 @@ test("only admins see room controls; saving uses the loaded version and preserve
     form.elements.namedItem("seat_limit").value="8";
     form.elements.namedItem("draw_mode").value="selected_cards";
     form.dispatchEvent(new app.w.Event("submit", {cancelable:true})); await app.flush();
-    const request = app.requests.find(([url, options]) => url === "/api/admin/settings" && options.method === "PUT");
+    const request = app.requests.find(([url, options]) => url.startsWith("/api/admin/settings") && options.method === "PUT");
     assert.equal(JSON.parse(request[1].body).version, 1);
     assert.equal(JSON.parse(request[1].body).seat_limit, 8);
     assert.equal(JSON.parse(request[1].body).draw_mode, "selected_cards");
@@ -384,11 +439,11 @@ test("admin view exposes operations and funding but hides owner pricing and fina
     assert.equal(d.getElementById("funding-button").hidden, false);
     d.getElementById("admin-button").click(); await app.flush();
     const form = d.getElementById("room-settings-form");
-    assert.equal(form.elements.namedItem("entry_credits").disabled, true);
-    assert.equal(form.elements.namedItem("entry_credits").closest("label").hidden, true);
+    assert.equal(form.elements.namedItem("entry_credits"), null);
+    assert.equal(d.getElementById("stake-settings-form").hidden,true);
     form.elements.namedItem("seat_limit").value="8";
     form.dispatchEvent(new app.w.Event("submit",{cancelable:true})); await app.flush();
-    const request = app.requests.find(([url,options]) => url === "/api/admin/settings" && options.method === "PUT");
+    const request = app.requests.find(([url,options]) => url.startsWith("/api/admin/settings") && options.method === "PUT");
     assert.equal(JSON.parse(request[1].body).seat_limit, 8);
     assert.equal("entry_credits" in JSON.parse(request[1].body), false);
     d.getElementById("owner-button").click(); await app.flush();
@@ -478,7 +533,7 @@ test("transaction-message evidence is rendered as text in the staff review queue
     const {w} = app, d = w.document, fetch = w.fetch;
     w.fetch = async (url, options) => url.endsWith("/receipt") ? {ok:true,json:async () => ({data_url:null,message:"<img src=x onerror=alert(1)> synthetic SMS",verification:"review"})} : fetch(url, options);
     d.getElementById("funding-button").click(); await app.flush();
-    [...d.querySelectorAll("#funding-queue button")].find(button => /evidence/.test(button.textContent)).click(); await app.flush();
+    [...d.querySelectorAll("#funding-queue button")].find(button => /receipt/i.test(button.textContent)).click(); await app.flush();
     assert.match(d.querySelector("#funding-queue pre").textContent, /<img src=x/);
     assert.equal(d.querySelector("#funding-queue img"), null);
     assert.match(d.getElementById("funding-queue").textContent, /Admin review required/);

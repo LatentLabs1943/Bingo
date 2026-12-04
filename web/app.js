@@ -7,6 +7,8 @@ try { savedLanguage = localStorage.getItem("bingo-language"); } catch { /* Stora
 let language = savedLanguage || (telegram?.initDataUnsafe?.user?.language_code?.startsWith("am") ? "am" : "en");
 let snapshot = null;
 let config = null;
+let selectedRoom = null;
+let stakeChoices = [];
 let range = 0;
 let search = "";
 let preview = null;
@@ -62,7 +64,7 @@ const translations = {
     roomControls: "Room controls", seatLimit: "Maximum reserved cards", minPlayers: "Minimum distinct players",
     registrationSeconds: "Registration countdown (seconds)", callSeconds: "Time per call (seconds)", resultsSeconds: "Results display (seconds)",
     cardPrice: "Entry per card", numberPool: "Number pool", fullPool: "All numbers 1–75", selectedPool: "Numbers on reserved cards only",
-    settingsHint: "Changes apply to the next round once any card is reserved. Two cards per player maximum.",
+    settingsHint: "Applies to all stake rooms. Rounds with reserved cartelas keep their current settings.",
     saveSettings: "Save room settings", settingsCurrent: "Saved. These settings apply to the current empty room.",
     settingsNext: "Saved for the next round. This round keeps its existing rules.", loading: "Loading…",
     waiting: "Waiting for players", waitingCount: "{players} / {minimum} players needed", waitingTimer: "COUNTDOWN STARTS WHEN READY",
@@ -113,7 +115,7 @@ const translations = {
     roomControls: "የክፍል ቅንብሮች", seatLimit: "ከፍተኛ የሚመረጡ ካርዶች", minPlayers: "ዝቅተኛ የተጫዋቾች ብዛት",
     registrationSeconds: "የምዝገባ ቆጠራ (ሰከንድ)", callSeconds: "በጥሪ መካከል (ሰከንድ)", resultsSeconds: "ውጤት ማሳያ (ሰከንድ)",
     cardPrice: "የአንድ ካርድ ዋጋ", numberPool: "የሚጠሩ ቁጥሮች", fullPool: "ከ1–75 ሁሉም ቁጥሮች", selectedPool: "በተመረጡ ካርዶች ላይ ያሉ ቁጥሮች ብቻ",
-    settingsHint: "ካርድ ከተመረጠ በኋላ ለውጦች ለቀጣዩ ዙር ይተገበራሉ። ለአንድ ተጫዋች እስከ 2 ካርዶች።",
+    settingsHint: "ቅንብሮቹ ለሁሉም የመግቢያ ክፍሎች ይተገበራሉ። ካርድ የተያዘባቸው ዙሮች የአሁኑን ቅንብር ይጠብቃሉ።",
     saveSettings: "ቅንብሮችን አስቀምጥ", settingsCurrent: "ተቀምጧል። ቅንብሮቹ ለአሁኑ ክፍት ክፍል ተተግብረዋል።",
     settingsNext: "ለቀጣዩ ዙር ተቀምጧል። የዚህ ዙር ህጎች አይቀየሩም።", loading: "እየጫነ ነው…",
     waiting: "ተጫዋቾችን በመጠባበቅ ላይ", waitingCount: "{players} / {minimum} ተጫዋቾች ያስፈልጋሉ", waitingTimer: "ተጫዋቾች ሲሞሉ ቆጠራው ይጀምራል",
@@ -125,6 +127,9 @@ const translations = {
     invalidRequest: "ጥያቄዎን ያረጋግጡ እና እንደገና ይሞክሩ።", forbidden: "የአስተዳዳሪ ፈቃድ ያስፈልጋል።",
   },
 };
+
+Object.assign(translations.en, {welcomeBingo:"WELCOME TO LUCKY BINGO", chooseStake:"Choose your stake", stakeHint:"Select the entry amount per cartela.", changeStake:"Change stake", playStake:"Play {amount}", stakePlayers:"{players} players", stakeCards:"Your cartelas: {count}", nextStake:"Next round: {amount}", stakeSettings:"Stake choices", stakeSettingsHint:"Add or remove choices and set the amount for each. Reserved rounds keep their entry price.", addStake:"Add stake", removeStake:"Remove", saveStakes:"Save stake choices", stakeSaved:"Stake choices saved.", stakeAmount:"Amount per cartela", stakeWelcome:"Choose your game.", stakeUnavailable:"This stake is no longer available. Choose another."});
+Object.assign(translations.am, {welcomeBingo:"እንኳን ወደ ላኪ ቢንጎ በደህና መጡ", chooseStake:"የመጫወቻ መጠን ይምረጡ", stakeHint:"ለአንድ ካርቴላ የመግቢያ መጠን ይምረጡ።", changeStake:"የመግቢያ መጠን ቀይር", playStake:"በ{amount} ተጫወት", stakePlayers:"{players} ተጫዋቾች", stakeCards:"የእርስዎ ካርቴላዎች፦ {count}", nextStake:"ቀጣይ ዙር፦ {amount}", stakeSettings:"የመግቢያ ምርጫዎች", stakeSettingsHint:"ምርጫዎችን ያክሉ ወይም ያስወግዱ፣ የእያንዳንዱንም መጠን ያስተካክሉ። ካርድ የተያዘባቸው ዙሮች ዋጋቸውን ይጠብቃሉ።", addStake:"ምርጫ ጨምር", removeStake:"አስወግድ", saveStakes:"ምርጫዎችን አስቀምጥ", stakeSaved:"ምርጫዎቹ ተቀምጠዋል።", stakeAmount:"የአንድ ካርቴላ ዋጋ", stakeWelcome:"ጨዋታዎን ይምረጡ።", stakeUnavailable:"ይህ ምርጫ አይገኝም። ሌላ ይምረጡ።"});
 
 function t(key, args = {}) {
   const funded = (snapshot?.game.funds_mode || config?.funds_mode) === "manual";
@@ -163,6 +168,7 @@ function connection(message) {
   $("connection").hidden = !message;
 }
 async function api(path, body, method = "POST") {
+  if (selectedRoom && (["/api/state", "/api/session", "/api/admin/settings"].includes(path) || (path === "/api/owner/settings" && body === undefined))) path += "?room=" + encodeURIComponent(selectedRoom);
   const headers = {};
   if (telegram?.initData) headers["X-Telegram-Init-Data"] = telegram.initData;
   const options = {headers, credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(path.startsWith("/api/wallet/deposits") ? 45000 : 12000)};
@@ -188,6 +194,34 @@ function enqueue(work) {
   sequence = result.catch(() => {});
   return result;
 }
+function renderStakeChoices() {
+  const root = $("stake-choices"); root.replaceChildren();
+  for (const choice of stakeChoices) {
+    const button = document.createElement("button"); button.type = "button"; button.className = "stake-choice"; button.dataset.room = choice.id;
+    const title = document.createElement("strong"); title.textContent = "▷ " + t("playStake", {amount:credits(choice.amount)});
+    const detail = document.createElement("span"); detail.textContent = t("stakePlayers", {players:choice.players}) + (choice.my_cards ? " · " + t("stakeCards", {count:choice.my_cards}) : "");
+    if (choice.next_amount !== choice.amount) detail.textContent += " · " + t("nextStake", {amount:credits(choice.next_amount)});
+    button.append(title, detail);
+    button.addEventListener("click", () => enqueue(async () => {
+      button.disabled = true; selectedRoom = choice.id; preview = null; range = 0; search = ""; $("card-search").value = "";
+      try { acceptState(await api("/api/state")); }
+      catch (error) { selectedRoom = null; $("stake-status").textContent = error.message; await refreshStakes(); render(); }
+      finally { button.disabled = false; }
+    }));
+    root.append(button);
+  }
+}
+async function refreshStakes() {
+  const catalog = await api("/api/stakes"); stakeChoices = catalog.choices;
+  if (selectedRoom && !stakeChoices.some(c => c.id === selectedRoom)) selectedRoom = null;
+  renderStakeChoices();
+}
+$("change-stake").addEventListener("click", () => enqueue(async () => {
+  selectedRoom = null; preview = null;
+  if ($("preview-dialog").open) $("preview-dialog").close();
+  render();
+  try { await refreshStakes(); } catch (error) { $("stake-status").textContent = error.message; }
+}));
 function acceptState(value) {
   const oldRound = snapshot?.game.id;
   snapshot = value;
@@ -392,6 +426,10 @@ function renderResults() {
 }
 function render() {
   if (!snapshot) return;
+  $("stake-lobby").hidden = !!selectedRoom;
+  $("game-room").hidden = !selectedRoom;
+  $("room-info").hidden = !selectedRoom;
+  $("headline").textContent = t(selectedRoom ? "headline" : "stakeWelcome");
   const {game, user} = snapshot;
   $("house-finance-details").hidden = !user.is_owner;
   $("balance").textContent = credits(user.balance);
@@ -446,7 +484,7 @@ function renderPreviewStatus() {
   $("preview-title").textContent = `${t("cartela")} #${preview.id}`;
 }
 async function showPreview(id) {
-  if (!snapshot || snapshot.game.phase !== "registration") return;
+  if (!selectedRoom || !snapshot || snapshot.game.phase !== "registration") return;
   const roundId = snapshot.game.id;
   try {
     const card = await enqueue(() => api(`/api/cards/${id}`));
@@ -478,6 +516,7 @@ function applyLanguage() {
   $("rules-content").lang = language;
   updateThemeButton();
   renderRanges(); render();
+  renderStakeChoices();
   if (preview) $("preview-card").replaceChildren(cardElement(preview));
   window.dispatchEvent(new CustomEvent("bingo:languagechange"));
 }
@@ -521,6 +560,7 @@ async function start() {
     config = await api("/api/config");
     applyLanguage();
     acceptState(await api("/api/session", {}));
+    await refreshStakes();
   } catch (error) {
     connection(error.message || t("reconnect"));
     if (error.status === 401) stopped = true;
@@ -531,14 +571,15 @@ async function poll() {
   if (stopped) return;
   if (!reconnecting && snapshot && !document.hidden) {
     await enqueue(async () => {
-      try { acceptState(await api("/api/state")); }
+      try { acceptState(await api("/api/state")); if (!selectedRoom) await refreshStakes(); }
       catch (error) {
         if (error.status === 401) { stopped = true; connection(t("expired")); }
+        else if (error.code === "unknown_room") { selectedRoom = null; await refreshStakes(); render(); toast(t("stakeUnavailable")); }
         else connection(t("reconnect"));
       }
     });
   }
-  setTimeout(poll, 1000);
+  setTimeout(poll, selectedRoom ? 1000 : 3000);
 }
 telegram?.ready();
 telegram?.expand();
