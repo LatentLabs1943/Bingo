@@ -59,24 +59,24 @@
   };
   Object.assign(words.en, {
     senderPhone:"Payment sender's Telebirr number", transactionMessage:"Transaction ID, receipt link or confirmation message", submitMessage:"Verify deposit",
-    screenshotAlternative:"Or submit a screenshot for review", messageHint:"Only the transaction ID is read from your message. The amount and payment details come from the official Telebirr receipt; service fees are excluded. Confirm the payer's full phone number so its visible receipt digits can be checked. Your registered phone is prefilled, and the payer can be someone else.",
-    verificationSettings:"Receiving Telebirr account and receipt checks", checkMode:"Verification mode", modeManual:"Manual review", modeCheck:"Trial checks — admin approves", modeAutomatic:"Automatic for valid unused receipts",
+    screenshotAlternative:"Or upload a receipt for review", messageHint:"Enter the sender's phone number, then paste your transaction ID or Telebirr confirmation message.",
+    verificationSettings:"Receiving Telebirr account", checkMode:"Deposit approval", modeManual:"Manual review", modeCheck:"Verify, then review", modeAutomatic:"Automatic approval",
     recipientPhone:"Full receiving Telebirr number", recipientName:"Receiving name exactly as on receipts", saveChecks:"Save receiving account and checks",
     receivingSetupHint:"Saving the receiving name and full Telebirr number also sets up deposits. Separate transfer instructions are optional when these details are saved.",
-    checkHint:"Trial checks do not add credits. Automatic mode credits the first player who submits a valid unused receipt, including their first deposit. It checks the receiving name and last four digits, amount, completed status, date, reference and supplied payer details. No prior sender approval is required.",
+    checkHint:"Choose automatic approval to credit verified deposits immediately, or review deposits before approving them. Each transfer can be credited once.",
     check_pending:"Waiting for review", check_checking:"Checking bank receipt", check_verified:"Bank details match — awaiting admin approval", check_review:"Admin review required", recheck:"Retry bank check", depositCredited:"Deposit credited.",
     reason_lookup_unavailable:"The bank receipt could not be reached. An admin must verify the transfer.", reason_masked_or_missing_accounts:"The receipt does not show enough matching account details.",
     reason_receiver_name_required:"The owner must configure the exact receiving name before receipt checks can pass.", reason_sender_name_required:"A masked sender number also needs the sender's name on the bank receipt.",
     reason_sender_needs_admin_review:"Retry this pending bank check to apply the current approval rules.", checkReason:"Receipt check", eventVerification:"Receipt verification settings changed",
-    conversion:"1 credit = 1 birr. Deposits are verified before credits are added; withdrawals are reviewed manually.", viewReceipt:"View payment evidence",
+    conversion:"1 credit = 1 birr.", viewReceipt:"View receipt",
   });
   Object.assign(words.am, {
     senderPhone:"የክፍያው ላኪ ቴሌብር ቁጥር", transactionMessage:"የዝውውር ቁጥር፣ የደረሰኝ አገናኝ ወይም ማረጋገጫ መልዕክት", submitMessage:"ገቢውን አረጋግጥ",
-    screenshotAlternative:"ወይም ለግምገማ ምስል ይላኩ", messageHint:"ከመልዕክቱ የዝውውር ቁጥሩ ብቻ ይወሰዳል። መጠኑ እና የክፍያው መረጃ ከትክክለኛው የቴሌብር ደረሰኝ ይነበባሉ፤ የአገልግሎት ክፍያ አይጨመርም። የላኪውን ሙሉ ስልክ ቁጥር ያረጋግጡ። የተመዘገበው ስልክዎ ይሞላል፤ ሌላ ከፋይም ሊሆን ይችላል።",
-    verificationSettings:"የመቀበያ ቴሌብር ሂሳብ እና ደረሰኝ ማረጋገጫ", checkMode:"የማረጋገጫ ሁኔታ", modeManual:"በአስተዳዳሪ ግምገማ", modeCheck:"የሙከራ ማረጋገጫ — አስተዳዳሪ ያጸድቃል", modeAutomatic:"ለትክክለኛ ያልተጠቀሙ ደረሰኞች በራስ ሰር",
+    screenshotAlternative:"ወይም ደረሰኝ ለግምገማ ይላኩ", messageHint:"የላኪውን ስልክ ቁጥር ያስገቡ፣ ከዚያም የዝውውር ቁጥሩን ወይም የቴሌብር ማረጋገጫ መልዕክቱን ይላኩ።",
+    verificationSettings:"የመቀበያ ቴሌብር ሂሳብ", checkMode:"የገቢ ማጽደቅ", modeManual:"በአስተዳዳሪ ግምገማ", modeCheck:"አረጋግጥና ገምግም", modeAutomatic:"በራስ ሰር አጽድቅ",
     recipientPhone:"ሙሉ የተቀባይ ቴሌብር ቁጥር", recipientName:"በደረሰኝ ላይ ያለው የተቀባይ ስም", saveChecks:"ሂሳቡን እና ማረጋገጫውን አስቀምጥ",
     receivingSetupHint:"የተቀባዩን ስም እና ሙሉ የቴሌብር ቁጥር ሲያስቀምጡ ገቢ መቀበል ይቻላል። እነዚህ ከተቀመጡ የተለየ የዝውውር መመሪያ አስፈላጊ አይደለም።",
-    checkHint:"የሙከራ ማረጋገጫ ክሬዲት አይጨምርም። በራስ ሰር ሁኔታ ትክክለኛ ያልተጠቀመ ደረሰኝ መጀመሪያ ለላከው ተጫዋች ክሬዲት ይጨመራል። የተቀባይ ስም፣ የመጨረሻ አራት አሃዞች፣ መጠን፣ ሁኔታ፣ ቀን እና ማጣቀሻ ይረጋገጣሉ። የላኪ ቅድመ ማጽደቅ አያስፈልግም።",
+    checkHint:"የተረጋገጡ ገቢዎችን በቀጥታ ለመጨመር በራስ ሰር ማጽደቅን ይምረጡ፣ ወይም ከማጽደቅዎ በፊት ይገምግሙ። አንድ ዝውውር አንድ ጊዜ ብቻ ይጨመራል።", conversion:"1 ክሬዲት = 1 ብር።",
     check_pending:"ግምገማ ይጠብቃል", check_checking:"ደረሰኝ በማረጋገጥ ላይ", check_verified:"መረጃው ተዛምዷል — ማጽደቅ ይጠብቃል", check_review:"የአስተዳዳሪ ግምገማ ያስፈልጋል", recheck:"እንደገና አረጋግጥ", depositCredited:"ክሬዲት ተጨምሯል።", checkReason:"የደረሰኝ ማረጋገጫ", viewReceipt:"የክፍያ ማስረጃ አሳይ",
   });
   const tr = key => words[document.documentElement.lang]?.[key] || words.en[key] || key;
