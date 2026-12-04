@@ -1,10 +1,10 @@
 RULES_EN = """🃏 Cards
-Choose up to 2 cards from the room's displayed range before registration closes. A room with a 20-card limit offers cartelas 1–20; the maximum is 600. Red cards belong to another player. Tap a number to preview the card, then reserve it. Each card costs the displayed demo entry fee, deducted when you reserve. You need enough available credits for each card. You can release a card during registration for a full refund. Your selected cards enter the game automatically when the countdown reaches zero.
+Choose a stake to enter its room. Choose up to 2 cards from the room's displayed range before registration closes. A room with a 20-card limit offers cartelas 1–20; the maximum is 600. Red cards belong to another player. Tap a number to preview the card, then reserve it. Each card costs the displayed demo entry fee, deducted when you reserve. You need enough available credits for each card. You can release a card during registration for a full refund. Your selected cards enter the game automatically when the countdown reaches zero.
 
 🎮 Playing
 Registration waits until the displayed minimum number of distinct players has reserved cards. If participation drops below that minimum, the countdown stops. Each player can choose at most two cards, within the room's displayed card limit.
 
-The server calls random numbers without repetition from the displayed pool: either all numbers 1–75, or only numbers on the reserved cards. Selected-card mode changes the odds compared with the full pool. The mode, price, limits and timing are fixed once cards are reserved; admin changes apply to a later round. Automatic marking is on by default for new players. Switch it off to mark called numbers on your own cards manually; your choice is saved. The center is a free, permanently marked space.
+The game calls random numbers without repetition from the displayed pool: either all numbers 1–75, or only numbers on the reserved cards. Selected-card mode changes the odds compared with the full pool. The mode, price, limits and timing are fixed once cards are reserved; admin changes apply to a later round. Automatic marking is on by default for new players. Switch it off to mark called numbers on your own cards manually; your choice is saved. The center is a free, permanently marked space.
 
 🏆 Winning
 Complete any horizontal row, vertical column, either diagonal, or all four corners. Winners are checked together at the end of each call interval, before the next number is called. Manual players must mark their numbers before that check. New rounds use a 20% house fee on every player's total entry contribution; the remaining 80% forms the prize pool. For example, 100 entry credits gives an 80-credit prize pool and a 20-credit house fee. The fee is displayed before joining and fixed for the round. The prize pool is divided equally per winning player, even if someone has two winning cards. Shares are stored exactly; the screen rounds the display to 2 decimals.
@@ -36,6 +36,6 @@ def rules_for(settings, language):
         else:
             text = text.replace("demo entry fee", "credit entry fee").replace(
                 "This version uses demo credits only. Credits have no cash value; there are no deposits or withdrawals.",
-                "1 credit = 1 birr. Deposits require an admin to verify the actual transfer before adding credits. Withdrawals reserve credits pending a manual transfer to the verified account; rejection returns the held credits. Practice balances are separate and cannot be withdrawn.")
+                "1 credit = 1 birr. Verified deposits are added to your balance; some deposits may need review. Withdrawals reserve credits until the transfer is completed; rejection returns the held credits. Practice credits cannot be withdrawn.")
     return text
 

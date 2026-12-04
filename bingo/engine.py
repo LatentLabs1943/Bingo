@@ -72,12 +72,16 @@ class Engine:
         with self._transaction() as db:
             db.execute("SELECT 1").fetchone()
 
-    def _new_round(self, db, now):
+    def _new_round(self, db, now, room_id="main"):
         rules = self._room_settings(db)["settings"]
+        choice = next((c for c in self._stake_settings(db)["choices"] if c["id"] == room_id), None)
+        if choice is None:
+            raise GameError("This stake is no longer available. Choose another stake.", "unknown_room")
         game = {"id": uuid.uuid4().hex, "phase": "registration", "called": [],
+                "room_id": room_id,
                 "pool": 0, "winners": [], "reason": None, "deck": [],
                 "deadline": now + rules["registration_seconds"],
-                "entry_credits": rules["entry_credits"],
+                "entry_credits": choice["amount"],
                 "call_interval": rules["call_interval_seconds"],
                 "registration_seconds": rules["registration_seconds"],
                 "result_seconds": rules["result_seconds"],
@@ -87,10 +91,25 @@ class Engine:
                 "house_cut_percent": HOUSE_CUT_PERCENT, "house_fee_charged": "0",
                 "waiting_for_players": True}
         db.execute("INSERT INTO rounds VALUES (?,?,?)", (game["id"], now, json.dumps(game)))
+        db.execute("INSERT INTO game_rooms(id,round_id) VALUES (?,?) ON CONFLICT (id) DO UPDATE SET round_id=excluded.round_id",
+                   (room_id, game["id"]))
         return game
 
-    def _game(self, db):
-        game = json.loads(db.execute("SELECT data FROM rounds ORDER BY created DESC, id DESC LIMIT 1").fetchone()[0])
+    def _game(self, db, room_id=None, now=None):
+        room_id = room_id or self._stake_settings(db)["choices"][0]["id"]
+        row = db.execute("SELECT r.data FROM game_rooms g JOIN rounds r ON r.id=g.round_id WHERE g.id=?", (room_id,)).fetchone()
+        if row is None:
+            # Attach the existing single room without replacing paid rounds.
+            if room_id == "main" and not db.execute("SELECT 1 FROM game_rooms LIMIT 1").fetchone():
+                row = db.execute("SELECT data FROM rounds ORDER BY created DESC,id DESC LIMIT 1").fetchone()
+                game = json.loads(row[0])
+                game["room_id"] = room_id
+                db.execute("INSERT INTO game_rooms(id,round_id) VALUES (?,?)", (room_id,game["id"]))
+                self._save(db, game)
+            else:
+                return self._new_round(db, time.time() if now is None else now, room_id)
+        else:
+            game = json.loads(row[0])
         legacy = "seat_limit" not in game
         missing_fee = "house_cut_percent" not in game
         # Preserve the rules of rounds created before room settings were added.
@@ -113,6 +132,69 @@ class Engine:
             game["house_cut_percent"] = HOUSE_CUT_PERCENT
             self._save(db, game)
         return game
+
+    def _stake_settings(self, db):
+        row = db.execute("SELECT value FROM metadata WHERE key='stake_choices'").fetchone()
+        if row:
+            return json.loads(row[0])
+        amount = self._room_settings(db)["settings"]["entry_credits"]
+        return {"version": 0, "choices": [{"id": "main", "amount": amount},
+                                           {"id": "choice-2", "amount": 20 if amount != 20 else 10}]}
+
+    def stakes(self, uid, now=None):
+        now = time.time() if now is None else now
+        with self._transaction() as db:
+            settings = self._stake_settings(db)
+            choices = []
+            for option in settings["choices"]:
+                game = self._advance(db, self._game(db, option["id"], now), now)
+                entries = self._entries(db, game)
+                choices.append({"id": option["id"], "amount": game["entry_credits"], "next_amount": option["amount"],
+                                "phase": game["phase"], "players": len({e["user_id"] for e in entries}),
+                                "my_cards": sum(e["user_id"] == str(uid) for e in entries)})
+            return {"version": settings["version"], "choices": choices,
+                    "can_edit": str(uid) == self.settings.owner_telegram_id}
+
+    def stake_settings(self, uid):
+        with self._transaction() as db:
+            if not self._is_admin(db, uid):
+                raise GameError("Administrator access is required.", "forbidden")
+            return {**self._stake_settings(db), "can_edit": str(uid) == self.settings.owner_telegram_id}
+
+    def update_stakes(self, uid, version, choices, now=None):
+        self._require_owner(uid)
+        if (type(version) is not int or not isinstance(choices, list) or not 1 <= len(choices) <= 12 or
+                any(not isinstance(c, dict) or set(c) != {"id", "amount"} or
+                    type(c["amount"]) is not int or not 1 <= c["amount"] <= 100000 or
+                    (c["id"] is not None and not isinstance(c["id"], str)) for c in choices)):
+            raise GameError("Choose 1–12 stakes, each between 1 and 100,000 credits.", "invalid_settings")
+        if len({c["amount"] for c in choices}) != len(choices):
+            raise GameError("Each stake must have a different amount.", "invalid_settings")
+        now = time.time() if now is None else now
+        with self._transaction() as db:
+            current = self._stake_settings(db)
+            if version != current["version"]:
+                raise GameError("Stake choices changed. Reload before saving.", "stale_settings")
+            ids = {c["id"] for c in current["choices"]}
+            supplied = [c["id"] for c in choices if c["id"] is not None]
+            if len(set(supplied)) != len(supplied) or any(i not in ids for i in supplied):
+                raise GameError("Reload stake choices before saving.", "invalid_settings")
+            for removed in ids - set(supplied):
+                game = self._game(db, removed, now)
+                if game["phase"] != "finished" and self._entries(db, game):
+                    raise GameError("Finish or cancel the round before removing a stake with reserved cards.", "stake_in_use")
+            values = [{"id": c["id"] or "stake-" + uuid.uuid4().hex, "amount": c["amount"]} for c in choices]
+            record = {"version": version + 1, "choices": values}
+            db.execute("INSERT INTO metadata(key,value) VALUES ('stake_choices',?) ON CONFLICT (key) DO UPDATE SET value=excluded.value",
+                       (json.dumps(record),))
+            for option in values:
+                game = self._game(db, option["id"], now)
+                if game["phase"] == "registration" and not self._entries(db, game):
+                    if game["entry_credits"] != option["amount"]:
+                        self._new_round(db, now, option["id"])
+            db.execute("INSERT INTO owner_events(user_id,action,target,created) VALUES (?,?,?,?)",
+                       (str(uid), "stake_choices", json.dumps(record), now))
+            return record
 
     def _room_settings(self, db):
         row = db.execute("SELECT value FROM metadata WHERE key='room_settings'").fetchone()
@@ -146,14 +228,14 @@ class Engine:
         with self._transaction() as db:
             return self._is_admin(db, uid)
 
-    def admin_settings(self, uid):
+    def admin_settings(self, uid, room_id=None):
         with self._transaction() as db:
             if not self._is_admin(db, uid):
                 raise GameError("Administrator access is required.", "forbidden")
-            return self._admin_snapshot(db, owner=str(uid) == self.settings.owner_telegram_id)
+            return self._admin_snapshot(db, owner=str(uid) == self.settings.owner_telegram_id, room_id=room_id)
 
-    def _admin_snapshot(self, db, owner=False):
-        game = self._game(db)
+    def _admin_snapshot(self, db, owner=False, room_id=None):
+        game = self._game(db, room_id)
         data = {**self._room_settings(db), "can_edit_price": owner, "current_round": {
             "id": game["id"], "phase": game["phase"],
             "reserved_cards": len(self._entries(db, game)),
@@ -184,6 +266,9 @@ class Engine:
             if current["version"] != version:
                 raise GameError("Settings changed. Reload them before saving.", "stale_settings")
             owner = str(uid) == self.settings.owner_telegram_id
+            if ("entry_credits" in values and values["entry_credits"] != current["settings"]["entry_credits"] and
+                    db.execute("SELECT 1 FROM metadata WHERE key='stake_choices'").fetchone()):
+                raise GameError("Change entry amounts in Stake choices.", "invalid_settings")
             if not owner and "entry_credits" in values and values["entry_credits"] != current["settings"]["entry_credits"]:
                 raise GameError("Only the owner can change the card price.", "forbidden")
             values = {**values, "entry_credits": values.get("entry_credits", current["settings"]["entry_credits"])}
@@ -195,13 +280,16 @@ class Engine:
                        "ON CONFLICT (key) DO UPDATE SET value=excluded.value", (json.dumps(record),))
             db.execute("INSERT INTO admin_events(user_id,created,settings,version) VALUES (?,?,?,?)",
                        (str(uid), now, json.dumps(values), record["version"]))
-            game = self._game(db)
-            immediate = game["phase"] == "registration" and not self._entries(db, game)
-            if immediate:
+            immediate = True
+            for option in self._stake_settings(db)["choices"]:
+                game = self._game(db, option["id"], now)
+                if game["phase"] != "registration" or self._entries(db, game):
+                    immediate = False
+                    continue
                 game.update(seat_limit=values["seat_limit"], min_players=values["min_players"],
                             registration_seconds=values["registration_seconds"],
                             call_interval=values["call_interval_seconds"], result_seconds=values["result_seconds"],
-                            entry_credits=values["entry_credits"], draw_mode=values["draw_mode"],
+                            entry_credits=option["amount"], draw_mode=values["draw_mode"],
                             draw_pool_size=75 if values["draw_mode"] == "full_75" else 0,
                             deadline=now + values["registration_seconds"], waiting_for_players=True)
                 self._save(db, game)
@@ -316,7 +404,10 @@ class Engine:
             raise GameError("Give a reason for cancelling the round.")
         now = time.time() if now is None else now
         with self._transaction() as db:
-            game = self._game(db)
+            room = db.execute("SELECT id FROM game_rooms WHERE round_id=?", (round_id,)).fetchone()
+            if not room:
+                raise GameError("A new round has started. Reload before cancelling.", "stale_round")
+            game = self._game(db, room[0])
             if game["id"] != round_id:
                 raise GameError("A new round has started. Reload before cancelling.", "stale_round")
             if game["phase"] == "finished":
@@ -336,7 +427,9 @@ class Engine:
         if now < game["deadline"]:
             return game
         if game["phase"] == "finished":
-            return self._new_round(db, now)
+            if game.get("room_id", "main") not in {c["id"] for c in self._stake_settings(db)["choices"]}:
+                return game
+            return self._new_round(db, now, game.get("room_id", "main"))
         if game["phase"] == "registration":
             if not self._entries(db, game):
                 # Keep an empty lobby open; never draw a round without players.
@@ -370,14 +463,18 @@ class Engine:
 
     def tick(self, now=None):
         with self._transaction() as db:
-            self._advance(db, self._game(db), time.time() if now is None else now)
+            now = time.time() if now is None else now
+            active = {c["id"] for c in self._stake_settings(db)["choices"]}
+            for room in db.execute("SELECT id FROM game_rooms").fetchall():
+                if room[0] in active:
+                    self._advance(db, self._game(db, room[0], now), now)
 
     def _snapshot(self, db, game, uid, now):
         user = db.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
         if user is None:
             raise GameError("Open the game again to sign in.", "unauthorized")
         entries = self._entries(db, game)
-        fields = {"id", "phase", "called", "winners", "reason", "deadline", "entry_credits", "call_interval",
+        fields = {"id", "room_id", "phase", "called", "winners", "reason", "deadline", "entry_credits", "call_interval",
                   "registration_seconds", "result_seconds", "seat_limit", "min_players", "draw_mode",
                   "draw_pool_size", "funds_mode", "waiting_for_players", "house_cut_percent"}
         public = {key: value for key, value in game.items() if key in fields}
@@ -407,10 +504,12 @@ class Engine:
         return {"game": public, "user": {"name": user["name"], "balance": balance,
                                           "automatic": bool(user["automatic"])}}
 
-    def state(self, uid, now=None):
+    def state(self, uid, now=None, room_id=None):
         now = time.time() if now is None else now
         with self._transaction() as db:
-            game = self._advance(db, self._game(db), now)
+            if room_id is not None and room_id not in {c["id"] for c in self._stake_settings(db)["choices"]}:
+                raise GameError("This stake is no longer available. Choose another stake.", "unknown_room")
+            game = self._advance(db, self._game(db, room_id, now), now)
             return self._snapshot(db, game, str(uid), now)
 
     def card(self, card_id):
@@ -426,11 +525,16 @@ class Engine:
         # Persist due transitions even when the subsequent action is rejected.
         self.tick(now)
         with self._transaction() as db:
-            game = self._game(db)
+            room = db.execute("SELECT id FROM game_rooms WHERE round_id=?", (round_id,)).fetchone()
+            if not room:
+                raise GameError("A new round has started. Refresh your board.", "stale_round")
+            game = self._game(db, room[0], now)
             if not db.execute("SELECT 1 FROM users WHERE id=?", (uid,)).fetchone():
                 raise GameError("Open the game again to sign in.", "unauthorized")
             if game["id"] != round_id:
                 raise GameError("A new round has started. Refresh your board.", "stale_round")
+            if action == "select" and room[0] not in {c["id"] for c in self._stake_settings(db)["choices"]}:
+                raise GameError("This stake is no longer available. Choose another stake.", "unknown_room")
             if action in ("select", "release"):
                 if game["phase"] != "registration":
                     raise GameError("Registration is closed.", "registration_closed")
@@ -467,6 +571,10 @@ class Engine:
                         game["pool"] -= game["entry_credits"]
                 self._save(db, game)
                 self._sync_registration(db, game, now)
+                if action == "release" and not self._entries(db, game):
+                    choice = next((c for c in self._stake_settings(db)["choices"] if c["id"] == game.get("room_id", "main")), None)
+                    if choice and choice["amount"] != game["entry_credits"]:
+                        game = self._new_round(db, now, choice["id"])
             elif action == "automatic":
                 if type(enabled) is not bool:
                     raise GameError("Automatic must be on or off.")

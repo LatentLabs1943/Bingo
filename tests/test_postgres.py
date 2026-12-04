@@ -9,7 +9,7 @@ from dataclasses import replace
 from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
 
 from bingo.config import Settings
-from tests import test_api, test_engine, test_room_controls, test_wallet, test_owner_and_fees, test_receipts, test_reference_deposits, test_links
+from tests import test_api, test_engine, test_room_controls, test_wallet, test_owner_and_fees, test_receipts, test_reference_deposits, test_links, test_stakes
 
 
 def postgres_settings(case, path):
@@ -91,3 +91,12 @@ class PostgresLinksDepositTests(test_links.LinksDepositTests):
                        owner_telegram_id="1234", funds_mode="manual", webhook_secret="test_secret_" + "x" * 32,
                        deposit_instructions="Test Telebirr account 0922222222",
                        receipt_provider="links", links_api_key=test_links.KEY)
+
+
+@unittest.skipUnless(os.getenv("TEST_DATABASE_URL"), "Set TEST_DATABASE_URL to run PostgreSQL integration tests")
+class PostgresStakeRoomTests(test_stakes.StakeRoomTests):
+    def make_settings(self, path):
+        return replace(postgres_settings(self,path),demo_mode=False,bot_token=test_api.TOKEN,
+                       owner_telegram_id="1234",funds_mode="manual",seat_limit=4,min_players=1,
+                       webapp_url="https://bingo.example.test",webhook_secret="test_secret_"+"x"*32,
+                       deposit_instructions="Telebirr: Sample Receiver, 0922222222")

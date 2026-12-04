@@ -52,6 +52,18 @@ class RoomSettings(BaseModel):
     draw_mode: Literal["full_75", "selected_cards"]
 
 
+class StakeChoice(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: str | None = Field(default=None, max_length=64)
+    amount: StrictInt = Field(ge=1, le=100000)
+
+
+class StakeChoices(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    version: StrictInt = Field(ge=0)
+    choices: list[StakeChoice] = Field(min_length=1, max_length=12)
+
+
 class DepositRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     amount: str | None = Field(default=None, max_length=10)
@@ -272,8 +284,8 @@ def create_app(settings=None):
         return user
 
     @app.get("/api/admin/settings")
-    def admin_settings(user=Depends(admin_identity)):
-        return engine.admin_settings(user.id)
+    def admin_settings(room: str | None = None, user=Depends(admin_identity)):
+        return engine.admin_settings(user.id, room_id=room)
 
     @app.put("/api/admin/settings")
     def update_admin_settings(body: RoomSettings, user=Depends(admin_identity)):
@@ -329,8 +341,8 @@ def create_app(settings=None):
         return wallet.claim(user.id, request_id, takeover=body.takeover)
 
     @app.get("/api/owner/settings")
-    def owner_settings(user=Depends(admin_identity)):
-        return wallet.members(user.id)
+    def owner_settings(room: str | None = None, user=Depends(admin_identity)):
+        return wallet.members(user.id, room_id=room)
 
     @app.put("/api/owner/settings")
     def owner_update(body: OwnerUpdate, user=Depends(admin_identity)):
@@ -351,15 +363,15 @@ def create_app(settings=None):
         value["user"].update(is_admin=True, is_owner=True, telegram_id=user.id)
         return value
 
-    def player_state(uid):
-        value = engine.state(uid)
+    def player_state(uid, room=None):
+        value = engine.state(uid, room_id=room)
         value["user"]["is_admin"] = engine.is_admin(uid)
         value["user"]["is_owner"] = uid == settings.owner_telegram_id
         value["user"]["telegram_id"] = uid if uid.isascii() and uid.isdigit() else None
         return value
 
     @app.post("/api/session")
-    def session(request: Request):
+    def session(request: Request, room: str | None = None):
         cookie = None
         if settings.demo_mode and not request.headers.get("X-Telegram-Init-Data"):
             user = demo_identity(request)
@@ -371,15 +383,27 @@ def create_app(settings=None):
         else:
             user = identity(request)
         engine.register_user(user.id, user.name)
-        response = JSONResponse(player_state(user.id))
+        response = JSONResponse(player_state(user.id, room))
         if cookie:
             response.set_cookie("bingo_demo", cookie, httponly=True, samesite="strict",
                                 secure=request.url.scheme == "https", max_age=86400)
         return response
 
     @app.get("/api/state")
-    def state(user=Depends(identity)):
-        return player_state(user.id)
+    def state(room: str | None = None, user=Depends(identity)):
+        return player_state(user.id, room)
+
+    @app.get("/api/stakes")
+    def stakes(user=Depends(identity)):
+        return engine.stakes(user.id)
+
+    @app.get("/api/admin/stakes")
+    def stake_settings(user=Depends(admin_identity)):
+        return engine.stake_settings(user.id)
+
+    @app.put("/api/admin/stakes")
+    def update_stakes(body: StakeChoices, user=Depends(admin_identity)):
+        return engine.update_stakes(user.id, body.version, [choice.model_dump() for choice in body.choices])
 
     @app.get("/api/cards/{card_id}")
     def card(card_id: int, user=Depends(identity)):

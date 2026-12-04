@@ -46,22 +46,23 @@ def _reply(update, settings, engine):
     if command == "/deposit":
         engine.register_user(uid, str(sender.get("first_name", "Player")))
         with engine._transaction() as db:
-            if not wallet._instructions(db).strip():
-                return {"chat_id": chat["id"], "text": "The owner has not configured a receiving account yet."}
+            instructions = wallet._instructions(db).strip()
+            if not instructions:
+                return {"chat_id": chat["id"], "text": "Deposits are currently unavailable. Please contact support."}
             db.execute("DELETE FROM registration_chats WHERE user_id=?", (uid,))
             db.execute("INSERT INTO deposit_chats(user_id,step,request_key,expires) VALUES (?,'phone',?,?) "
                        "ON CONFLICT (user_id) DO UPDATE SET step='phone',amount=NULL,sender_phone=NULL,request_key=excluded.request_key,expires=excluded.expires",
                        (uid, uuid.uuid4().hex, now + 1800))
         saved = Profiles(engine).state(uid)["phone"]
-        answer = "Enter the payment sender's full Telebirr phone number (09… or 07…). The payer can be someone else. The deposit amount comes from the official receipt."
+        answer = f"Deposit with Telebirr\n\n{instructions}\n\nTransfer to this account, then enter the payment sender's full Telebirr phone number (09… or 07…)."
         if saved:
-            answer += f"\n\nYour registered phone: +{saved}. Use the button below to confirm it, or enter another payer's number."
+            answer += f"\n\nYour registered phone: +{saved}. Confirm it below or enter the sender's number."
         return {"chat_id": chat["id"], "text": answer}
     with engine._transaction() as db:
         state = db.execute("SELECT * FROM deposit_chats WHERE user_id=?", (uid,)).fetchone()
         if command == "/canceldeposit":
             db.execute("DELETE FROM deposit_chats WHERE user_id=?", (uid,))
-            return {"chat_id": chat["id"], "text": "Deposit conversation cancelled. Existing submitted requests are unchanged."}
+            return {"chat_id": chat["id"], "text": "Deposit cancelled."}
     if not state:
         return None
     if state["expires"] < now:
@@ -70,20 +71,20 @@ def _reply(update, settings, engine):
         if state["step"] == "amount":
             with engine._transaction() as db:
                 db.execute("UPDATE deposit_chats SET step='phone',amount=NULL WHERE user_id=? AND request_key=?", (uid, state["request_key"]))
-            answer = "The amount is now read from the bank receipt. Enter the payment sender's full Telebirr phone number."
+            answer = "Enter the payment sender's full Telebirr phone number."
         elif state["step"] == "phone":
             number = phone(Profiles(engine).state(uid)["phone"] if command == "/depositphone" else text.strip())
             with engine._transaction() as db:
                 db.execute("UPDATE deposit_chats SET step='message',sender_phone=? WHERE user_id=? AND request_key=? AND step='phone'", (number, uid, state["request_key"]))
                 instructions = wallet._instructions(db)
-            answer = f"Transfer using these receiving details:\n\n{instructions}\n\nThen send the transaction ID, receipt link, or confirmation message. Only the ID is extracted from your message. The amount, names, masked phone numbers, date and status come from the official receipt. Service fees are not credited."
+            answer = f"Receiving account:\n\n{instructions}\n\nSend the transaction ID, receipt link, or Telebirr confirmation message."
         elif state["step"] == "message":
             result = wallet.deposit_from_reference(uid, text, state["sender_phone"], state["request_key"])
             with engine._transaction() as db:
                 db.execute("UPDATE deposit_chats SET step='done' WHERE user_id=? AND request_key=?", (uid, state["request_key"]))
             from fractions import Fraction
             value = f"{float(Fraction(result['amount'])):.2f}"
-            answer = f"Deposit credited: {value} credits. Open Bingo to see your balance." if result["status"] == "approved" else f"Deposit saved for verification/admin review: {value} birr from the receipt. Open Deposit in Bingo to see its status."
+            answer = f"Deposit credited: {value} credits. Open Bingo to see your balance." if result["status"] == "approved" else f"Deposit saved: {value} birr. Awaiting review. Open Deposit in Bingo to check its status."
         else:
             answer = "Your deposit request is already saved. Check Deposit in Bingo, or use /deposit for a new transfer."
     except (GameError, ReceiptError) as exc:

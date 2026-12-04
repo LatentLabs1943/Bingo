@@ -1,5 +1,9 @@
 # Bingo for Telegram
 
+Players choose a stake before entering a game room. The initial choices are the existing card price and 20 credits (10 if the existing price is already 20). The owner manages 1–12 choices in **Room controls → Stake choices**, adding/removing options and setting each amount from 1 to 100,000 whole credits. Each choice has a stable room identity with its own current round, reservations, draw, player minimum, prize pool and settlement; wallets are shared. An amount change applies immediately to an empty room and starts a new round ID, preventing an old card preview from charging a new price. Paid rounds retain their amount until they end or all reservations are released. A stake with an unsettled paid round must be completed or cancelled before removal. General room controls apply across stake rooms. The existing single room is attached to the primary choice during the additive `game_rooms` migration; paid cards and ledger entries are preserved.
+
+The `/deposit` prompt displays the receiving account immediately, followed by the payer-phone step and transaction ID/message step. Player instructions are short; the saved receiving details and verification checks remain authoritative.
+
 A runnable Telegram Mini App and bot launcher implementing the supplied Amharic bingo rules. Python/FastAPI serves the API and vanilla HTML/CSS/JavaScript frontend. SQLite is used for the local demo; PostgreSQL is used for Vercel. The database stores cartelas, users, reservations, draws, marks, round state, and an exact credit ledger. Winner details are part of the round record, without a separate results table.
 
 By default this app uses **practice credits**. New practice players receive 1,000 credits and each card costs 10 credits. Optional manual funding uses a separate funded-credit wallet; see the setup and review workflow below.
