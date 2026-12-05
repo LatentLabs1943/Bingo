@@ -15,9 +15,10 @@ const walletScript = fs.readFileSync(path.join(root, "web/wallet.js"), "utf8");
 const roundId = "a".repeat(32);
 const cells = [1,16,31,46,61,2,17,32,47,62,3,18,0,48,63,4,19,34,49,64,5,20,35,50,65];
 
-async function setup({manual = false, admin = false, owner = admin, seatLimit = 20, automatic = true, telegramView = "", chooseStake = true} = {}) {
+async function setup({manual = false, admin = false, owner = admin, seatLimit = 20, automatic = true, telegramView = "", chooseStake = true, savedLanguage = "en"} = {}) {
   const dom = new JSDOM(markup, {url: "http://localhost:8000/?view=" + encodeURIComponent(telegramView), runScripts: "outside-only", pretendToBeVisual: true});
   const w = dom.window;
+  if (savedLanguage !== null) w.localStorage.setItem("bingo-language", savedLanguage);
   if (process.env.BINGO_TEST_THEME) w.localStorage.setItem("bingo-theme", process.env.BINGO_TEST_THEME);
   let state = {
     game: {id: roundId, room_id:"main", phase:"registration", called:[], pool:"8", ...(owner ? {gross_pool:"10",house_fee:"2"} : {}), house_cut_percent:20, winners:[], reserved:[2], players:1,

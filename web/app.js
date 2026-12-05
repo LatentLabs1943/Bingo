@@ -4,7 +4,7 @@ const $ = (id) => document.getElementById(id);
 const telegram = window.Telegram?.WebApp;
 let savedLanguage;
 try { savedLanguage = localStorage.getItem("bingo-language"); } catch { /* Storage can be disabled in a webview. */ }
-let language = savedLanguage || (telegram?.initDataUnsafe?.user?.language_code?.startsWith("am") ? "am" : "en");
+let language = ["am", "en"].includes(savedLanguage) ? savedLanguage : "am";
 let snapshot = null;
 let config = null;
 let selectedRoom = null;
@@ -79,7 +79,7 @@ const translations = {
     demo: "የሙከራ ክሬዲት", liveRoom: "የቢንጎ ጨዋታ ክፍል", yourBalance: "የእርስዎ ቀሪ ሂሳብ",
     credits: "ክሬዲት", prizePool: "ጠቅላላ ሽልማት", inTheRoom: "በዚህ ዙር", players: "ተጫዋቾች",
     perCard: "የአንድ ካርድ ዋጋ", available: "ክፍት", yourCards: "የእርስዎ", reserved: "የተመረጠ",
-    latestCall: "የመጨረሻው ጥሪ", yourHand: "የእርስዎ ካርዶች", automatic: "Automatic",
+    latestCall: "የመጨረሻው ጥሪ", yourHand: "የእርስዎ ካርዶች", automatic: "በራስ ሰር",
     autoHint: "የተጠሩ ቁጥሮችን በራሱ ያጥቁራል።", oneLine: "አንድ መስመር። አራት ማእዘናት። ቢንጎ!",
     winHint: "ወደጎን፣ ወደታች፣ አግዳሚ መስመር ወይም አራቱን ማእዘናት ይሙሉ።",
     allRules: "ሁሉንም የጨዋታ ህጎች ይመልከቱ", footer: "በየቀኑ ትንሽ ዕድል።",
@@ -504,7 +504,7 @@ function updateThemeButton() {
 }
 
 function applyLanguage() {
-  if (!translations[language]) language = "en";
+  if (!translations[language]) language = "am";
   document.documentElement.lang = language;
   document.body.lang = language;
   for (const element of document.querySelectorAll("[data-i18n]")) element.textContent = t(element.dataset.i18n);
