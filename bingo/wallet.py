@@ -11,7 +11,7 @@ import time
 import uuid
 
 from .engine import GameError
-from . import receipts
+from . import receipts, receivers
 
 PUBLIC_FIELDS = "id,user_id,kind,status,amount,reference,account,created,reviewed,reviewer,note,payment_reference"
 
@@ -58,14 +58,20 @@ class Wallet:
         if not self.settings.owner_telegram_id or str(uid) != self.settings.owner_telegram_id:
             raise GameError("Only the bot owner can change this.", "forbidden")
 
-    def _instructions(self, db):
+    def _custom_instructions(self, db):
         row = db.execute("SELECT value FROM metadata WHERE key='deposit_instructions'").fetchone()
-        instructions = (row[0] if row else self.settings.deposit_instructions).strip()
-        if instructions:
+        return (row[0] if row else self.settings.deposit_instructions).strip()
+
+    def _instructions(self, db):
+        instructions = self._custom_instructions(db)
+        rules = self._verification_settings(db)
+        # The account list always uses the live selection. Old instructions
+        # may contain a fixed number and must not override account rotation.
+        if instructions and (not receivers.accounts(rules) or "accounts" not in rules):
             return instructions
         # A saved Telebirr name and phone also define a deposit destination.
         # Resolve them on each read, including accounts saved before this fix.
-        account = self._verification_settings(db)
+        account = receivers.status(db, rules)["account"] or rules
         name, number = account.get("recipient_name", "").strip(), account.get("recipient_phone", "")
         if name and number:
             try:
@@ -97,6 +103,8 @@ class Wallet:
             return {"admins": [member["id"] for member in members if member["active"]], "members": members,
                     "owner": self.settings.owner_telegram_id, "instructions": self._instructions(db),
                     "verification": self._verification_settings(db),
+                    "transfer_instructions": self._custom_instructions(db),
+                    "receiver_rotation": receivers.status(db, self._verification_settings(db)),
                     "house": {mode: {key: value if key == "rounds" else str(value) for key, value in totals.items()}
                               for mode, totals in income.items()},
                     "house_rounds": [dict(row) for row in db.execute("SELECT * FROM house_ledger ORDER BY created DESC,round_id DESC LIMIT 20").fetchall()],
@@ -111,20 +119,7 @@ class Wallet:
         if instructions is not None and (not isinstance(instructions, str) or not 10 <= len(instructions.strip()) <= 2000):
             raise GameError("Enter receiving account instructions between 10 and 2000 characters.")
         if verification is not None:
-            if (not isinstance(verification, dict) or set(verification) != {"mode", "recipient_phone", "recipient_name"} or
-                    verification["mode"] not in ("manual", "check", "automatic") or
-                    not isinstance(verification["recipient_name"], str) or len(verification["recipient_name"]) > 120):
-                raise GameError("Invalid receipt verification settings.")
-            verification = dict(verification)
-            try:
-                verification["recipient_phone"] = receipts.phone(verification["recipient_phone"]) if verification["recipient_phone"] else ""
-            except receipts.ReceiptError:
-                raise GameError("Enter the full receiving Telebirr phone number.") from None
-            verification["recipient_name"] = verification["recipient_name"].strip()
-            if verification["mode"] != "manual" and not verification["recipient_phone"]:
-                raise GameError("Configure the full receiving Telebirr number before enabling checks.")
-            if verification["mode"] != "manual" and not receipts.account_name(verification["recipient_name"]):
-                raise GameError("Configure the exact receiving name before enabling checks.")
+            verification = receivers.validate(verification)
         with self.engine._transaction() as db:
             if member is not None:
                 if remove:
@@ -140,6 +135,7 @@ class Wallet:
                 db.execute("INSERT INTO metadata(key,value) VALUES ('deposit_instructions',?) "
                            "ON CONFLICT (key) DO UPDATE SET value=excluded.value", (instructions.strip(),))
             if verification is not None:
+                receivers.configure(db, self._verification_settings(db), verification)
                 db.execute("INSERT INTO metadata(key,value) VALUES ('deposit_verification',?) "
                            "ON CONFLICT (key) DO UPDATE SET value=excluded.value", (json.dumps(verification),))
                 db.execute("INSERT INTO owner_events(user_id,action,target,created) VALUES (?,?,?,?)",
@@ -369,7 +365,7 @@ class Wallet:
         try:
             bank = self._fetch_receipt(row["reference"]) if _bank is None else _bank
             report = {"source": receipts.receipt_url(row["reference"]), "receipt": bank}
-            report.update(receipts.check_receipt(bank, row["reference"], row["amount"], evidence["sender_phone"], rules, time.time()))
+            report.update(receivers.check(bank, row["reference"], row["amount"], evidence["sender_phone"], rules, time.time()))
         except receipts.ReceiptError as exc:
             status, reason = "review", str(exc)
             if exc.detail:
@@ -388,6 +384,7 @@ class Wallet:
                 # Global reference uniqueness and this transaction prevent a
                 # second claimant or a retried check from crediting it again.
                 change_balance(db, row["user_id"], Fraction(row["amount"]), "deposit", time.time(), request_id=request_id)
+                receivers.approved(db, rules)
                 db.execute("UPDATE money_requests SET status='approved',reviewed=?,reviewer='system:telebirr',note=? WHERE id=?",
                            (time.time(), "Automatically checked against the official Telebirr receipt.", request_id))
             db.execute("UPDATE deposit_messages SET status=?,reason=?,report=? WHERE request_id=?", (status, reason, json.dumps(report), request_id))
@@ -406,7 +403,7 @@ class Wallet:
         try:
             bank = self._fetch_receipt(row["reference"])
             report = {"source": receipts.receipt_url(row["reference"]), "receipt": bank}
-            report.update(receipts.check_receipt(bank, row["reference"], row["amount"], evidence["sender_phone"], rules, time.time()))
+            report.update(receivers.check(bank, row["reference"], row["amount"], evidence["sender_phone"], rules, time.time()))
             status, reason = "verified", "bank_details_match"
         except receipts.ReceiptError as error:
             status, reason = "review", str(error)
@@ -501,6 +498,7 @@ class Wallet:
                 raise GameError("This payout reference has already been used.", "duplicate_transfer")
             if row["kind"] == "deposit" and decision == "approve":
                 change_balance(db, row["user_id"], Fraction(row["amount"]), "deposit", now, request_id=request_id)
+                receivers.approved(db, self._verification_settings(db))
             if row["kind"] == "withdrawal" and decision == "reject":
                 change_balance(db, row["user_id"], Fraction(row["amount"]), "withdrawal_release", now, request_id=request_id)
             db.execute("UPDATE money_requests SET status=?,reviewed=?,reviewer=?,note=?,payment_reference=? WHERE id=?",

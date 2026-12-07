@@ -9,7 +9,7 @@ from dataclasses import replace
 from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
 
 from bingo.config import Settings
-from tests import test_api, test_engine, test_room_controls, test_wallet, test_owner_and_fees, test_receipts, test_reference_deposits, test_links, test_stakes, test_player_pages, test_receipt_only
+from tests import test_api, test_engine, test_room_controls, test_wallet, test_owner_and_fees, test_receipts, test_reference_deposits, test_links, test_stakes, test_player_pages, test_receipt_only, test_receivers
 
 
 def postgres_settings(case, path):
@@ -109,4 +109,9 @@ class PostgresPlayerPageTests(test_player_pages.PlayerPageTests):
 
 @unittest.skipUnless(os.getenv("TEST_DATABASE_URL"), "Set TEST_DATABASE_URL to run PostgreSQL integration tests")
 class PostgresReceiptOnlyTests(test_receipt_only.ReceiptOnlyTests):
+    make_settings = PostgresMessageDepositTests.make_settings
+
+
+@unittest.skipUnless(os.getenv("TEST_DATABASE_URL"), "Set TEST_DATABASE_URL to run PostgreSQL integration tests")
+class PostgresReceiverRotationTests(test_receivers.ReceiverRotationTests):
     make_settings = PostgresMessageDepositTests.make_settings

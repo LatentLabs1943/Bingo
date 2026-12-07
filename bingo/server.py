@@ -106,11 +106,16 @@ class CancelRound(BaseModel):
     note: str = Field(min_length=3, max_length=500)
 
 
-class VerificationSettings(BaseModel):
+class ReceivingAccount(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    mode: Literal["manual", "check", "automatic"]
     recipient_phone: str = Field(max_length=25)
     recipient_name: str = Field(max_length=120)
+
+
+class VerificationSettings(ReceivingAccount):
+    mode: Literal["manual", "check", "automatic"]
+    accounts: list[ReceivingAccount] | None = Field(default=None,max_length=19)
+    rotate_every: int | None = Field(default=None,strict=True,ge=1,le=100000)
 
 
 class OwnerUpdate(BaseModel):
@@ -359,7 +364,7 @@ def create_app(settings=None):
 
     @app.put("/api/owner/settings")
     def owner_update(body: OwnerUpdate, user=Depends(admin_identity)):
-        return wallet.update_members(user.id, **body.model_dump())
+        return wallet.update_members(user.id, **body.model_dump(exclude_none=True))
 
     @app.get("/api/owner/funding")
     def owner_funding(before: str | None = None, status: Literal["pending", "processing", "approved", "paid", "rejected"] | None = None,
