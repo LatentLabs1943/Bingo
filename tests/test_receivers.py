@@ -138,7 +138,9 @@ class ReceiverRotationTests(unittest.TestCase):
 
     def test_owner_api_validates_pool_interval_and_permissions(self):
         rules=self.configure()
+        self.wallet.update_members("1234",member="300")
         with TestClient(create_app(self.settings)) as client:
+            self.assertEqual(client.get("/api/owner/settings",headers=headers(300)).status_code,403)
             self.assertEqual(client.put("/api/owner/settings",headers=headers(300),json={"verification":rules}).status_code,403)
             self.assertEqual(client.put("/api/owner/settings",headers=headers(1234),json={"verification":rules}).status_code,200)
             for changes in ({"rotate_every":0},{"rotate_every":True},{"rotate_every":2.5},
