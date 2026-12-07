@@ -58,31 +58,33 @@
     }
   };
   Object.assign(words.en, {
-    senderPhone:"Payment sender's Telebirr number", transactionMessage:"Transaction ID, receipt link or confirmation message", submitMessage:"Verify deposit",
-    screenshotAlternative:"Or upload a receipt for review", messageHint:"Enter the sender's phone number, then paste your transaction ID or Telebirr confirmation message.",
+    transactionMessage:"Transaction ID, receipt link or confirmation message", submitMessage:"Verify deposit",
+    screenshotAlternative:"Or upload a receipt for review", messageHint:"Paste your transaction ID or Telebirr confirmation message. We’ll verify the payment and add the credits.",
     verificationSettings:"Receiving Telebirr account", checkMode:"Deposit approval", modeManual:"Manual review", modeCheck:"Verify, then review", modeAutomatic:"Automatic approval",
     recipientPhone:"Full receiving Telebirr number", recipientName:"Receiving name exactly as on receipts", saveChecks:"Save receiving account and checks",
     receivingSetupHint:"Saving the receiving name and full Telebirr number also sets up deposits. Separate transfer instructions are optional when these details are saved.",
     checkHint:"Choose automatic approval to credit verified deposits immediately, or review deposits before approving them. Each transfer can be credited once.",
     check_pending:"Waiting for review", check_checking:"Checking bank receipt", check_verified:"Bank details match — awaiting admin approval", check_review:"Admin review required", recheck:"Retry bank check", depositCredited:"Deposit credited.",
     reason_lookup_unavailable:"The bank receipt could not be reached. An admin must verify the transfer.", reason_masked_or_missing_accounts:"The receipt does not show enough matching account details.",
-    reason_receiver_name_required:"The owner must configure the exact receiving name before receipt checks can pass.", reason_sender_name_required:"A masked sender number also needs the sender's name on the bank receipt.",
+    reason_receiver_name_required:"The owner must configure the exact receiving name before receipt checks can pass.", reason_sender_name_required:"Retry this receipt check to apply the current approval rules.",
     reason_sender_needs_admin_review:"Retry this pending bank check to apply the current approval rules.", checkReason:"Receipt check", eventVerification:"Receipt verification settings changed",
     conversion:"1 credit = 1 birr.", viewReceipt:"View receipt",
   });
   Object.assign(words.am, {
-    senderPhone:"የክፍያው ላኪ ቴሌብር ቁጥር", transactionMessage:"የዝውውር ቁጥር፣ የደረሰኝ አገናኝ ወይም ማረጋገጫ መልዕክት", submitMessage:"ገቢውን አረጋግጥ",
-    screenshotAlternative:"ወይም ደረሰኝ ለግምገማ ይላኩ", messageHint:"የላኪውን ስልክ ቁጥር ያስገቡ፣ ከዚያም የዝውውር ቁጥሩን ወይም የቴሌብር ማረጋገጫ መልዕክቱን ይላኩ።",
+    transactionMessage:"የዝውውር ቁጥር፣ የደረሰኝ አገናኝ ወይም ማረጋገጫ መልዕክት", submitMessage:"ገቢውን አረጋግጥ",
+    screenshotAlternative:"ወይም ደረሰኝ ለግምገማ ይላኩ", messageHint:"የዝውውር ቁጥሩን ወይም የቴሌብር ማረጋገጫ መልዕክቱን ይላኩ። ክፍያውን ካረጋገጥን በኋላ ክሬዲቱ ይጨመራል።",
     verificationSettings:"የመቀበያ ቴሌብር ሂሳብ", checkMode:"የገቢ ማጽደቅ", modeManual:"በአስተዳዳሪ ግምገማ", modeCheck:"አረጋግጥና ገምግም", modeAutomatic:"በራስ ሰር አጽድቅ",
     recipientPhone:"ሙሉ የተቀባይ ቴሌብር ቁጥር", recipientName:"በደረሰኝ ላይ ያለው የተቀባይ ስም", saveChecks:"ሂሳቡን እና ማረጋገጫውን አስቀምጥ",
     receivingSetupHint:"የተቀባዩን ስም እና ሙሉ የቴሌብር ቁጥር ሲያስቀምጡ ገቢ መቀበል ይቻላል። እነዚህ ከተቀመጡ የተለየ የዝውውር መመሪያ አስፈላጊ አይደለም።",
     checkHint:"የተረጋገጡ ገቢዎችን በቀጥታ ለመጨመር በራስ ሰር ማጽደቅን ይምረጡ፣ ወይም ከማጽደቅዎ በፊት ይገምግሙ። አንድ ዝውውር አንድ ጊዜ ብቻ ይጨመራል።", conversion:"1 ክሬዲት = 1 ብር።",
     check_pending:"ግምገማ ይጠብቃል", check_checking:"ደረሰኝ በማረጋገጥ ላይ", check_verified:"መረጃው ተዛምዷል — ማጽደቅ ይጠብቃል", check_review:"የአስተዳዳሪ ግምገማ ያስፈልጋል", recheck:"እንደገና አረጋግጥ", depositCredited:"ክሬዲት ተጨምሯል።", checkReason:"የደረሰኝ ማረጋገጫ", viewReceipt:"የክፍያ ማስረጃ አሳይ",
   });
+  Object.assign(words.en,{payoutDetails:"Receiving bank or Telebirr account and account holder",noAccount:"Enter where you want to receive your withdrawal.",withdrawalHint:"Check the receiving details before submitting. Your credits are held until the transfer is completed or the request is declined."});
+  Object.assign(words.am,{payoutDetails:"የመቀበያ ባንክ ወይም የቴሌብር ሂሳብ እና የሂሳብ ባለቤት",noAccount:"ወጪዎን የሚቀበሉበትን ሂሳብ ያስገቡ።",withdrawalHint:"ከመላክዎ በፊት የመቀበያ መረጃውን ያረጋግጡ። ዝውውሩ እስኪጠናቀቅ ወይም ጥያቄው እስኪከለከል ድረስ ክሬዲቶቹ ይያዛሉ።"});
   const tr = key => words[document.documentElement.lang]?.[key] || words.en[key] || key;
   const el = id => document.getElementById(id);
   const node = (tag, text, className) => { const n = document.createElement(tag); if (text !== undefined) n.textContent = text; if (className) n.className = className; return n; };
-  const describeError = error => tr(({invalid_receipt:"invalidReceipt", duplicate_transfer:"duplicateTransfer", invalid_amount:"invalidAmount", verification_required:"verificationRequired", already_reviewed:"alreadyReviewed", invalid_reference:"invalidReference", unverified_account:"unverifiedAccount", claim_required:"claimRequired", already_claimed:"alreadyClaimed"})[error.code] || "") || error.message;
+  const describeError = error => tr(({invalid_receipt:"invalidReceipt", duplicate_transfer:"duplicateTransfer", invalid_amount:"invalidAmount", verification_required:"verificationRequired", already_reviewed:"alreadyReviewed", invalid_reference:"invalidReference", payout_account_required:"noAccount", claim_required:"claimRequired", already_claimed:"alreadyClaimed"})[error.code] || "") || error.message;
   const translate = () => { for (const n of document.querySelectorAll("[data-wallet-i18n]")) n.textContent = tr(n.dataset.walletI18n); };
   window.addEventListener("bingo:languagechange", translate); translate();
   let user = null;
@@ -166,10 +168,10 @@
     el("deposit-instructions").textContent = data.instructions || tr("noInstructions");
     el("deposit-form").querySelector("button[type=submit]").disabled = !data.instructions;
     el("message-deposit-form").querySelector("button[type=submit]").disabled = !data.instructions;
-    const senderPhone = el("message-deposit-form").elements.namedItem("sender_phone");
-    if (!senderPhone.value && data.registered_phone) senderPhone.value = "+" + data.registered_phone;
     el("payout-account").textContent = data.payout_account || tr("noAccount");
-    el("withdrawal-form").querySelector("button[type=submit]").disabled = !data.payout_account;
+    const destination = el("withdrawal-form").elements.namedItem("account");
+    if (!destination.value && data.payout_account) destination.value = data.payout_account;
+    el("withdrawal-form").querySelector("button[type=submit]").disabled = false;
     listRequests(el("wallet-requests"), data.requests.filter(request => request.kind === walletView));
     el("wallet-ledger").replaceChildren(...data.ledger.map(item => node("p", `${new Date(item.created * 1000).toLocaleString(document.documentElement.lang)} · ${tr(item.reason)} · ${credits(item.amount)}`)));
     window.dispatchEvent(new CustomEvent("bingo:wallet", {detail:data}));
@@ -190,7 +192,7 @@
     if (manual) {
       try {
         await refreshWallet();
-        el(view === "deposit" ? "message-deposit-form" : "withdrawal-form").elements.namedItem(view === "deposit" ? "sender_phone" : "amount").focus();
+        el(view === "deposit" ? "message-deposit-form" : "withdrawal-form").elements.namedItem(view === "deposit" ? "message" : "amount").focus();
       } catch (error) { el("wallet-status").textContent = describeError(error); }
     }
   }
@@ -226,9 +228,8 @@
           const file = form.elements.namedItem("receipt").files[0];
           if (!file || !["image/png", "image/jpeg"].includes(file.type) || file.size > 1048576) throw new Error(tr("invalidReceipt"));
           body.reference = form.elements.namedItem("reference").value;
-          body.account = form.elements.namedItem("account").value;
           body.receipt = await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = () => reject(new Error(tr("invalidReceipt"))); reader.readAsDataURL(file); });
-        }
+        } else body.account = form.elements.namedItem("account").value;
         await api(`/api/wallet/${kind}`, body);
         form.reset(); delete form.dataset.requestKey;
         el("wallet-status").textContent = tr("submitted");

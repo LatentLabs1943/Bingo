@@ -424,7 +424,7 @@ test("funded seats require the card price and both Deposit shortcuts open the de
     assert.equal(d.getElementById("wallet-dialog").open, true);
     assert.equal(d.getElementById("deposit-section").hidden, false);
     assert.equal(d.getElementById("withdrawal-section").hidden, true);
-    assert.equal(d.activeElement, d.getElementById("message-deposit-form").elements.namedItem("sender_phone"));
+    assert.equal(d.activeElement, d.getElementById("message-deposit-form").elements.namedItem("message"));
     assert.match(d.querySelector('[data-wallet-i18n="conversion"]').textContent, /1 credit = 1 birr/);
     d.querySelector("#wallet-dialog .dialog-close").click();
     await app.setState(state => {state.user.balance="9.99";});
@@ -559,8 +559,7 @@ test("message deposits submit text without an image and preserve retry keys", as
     d.getElementById("deposit-button").click(); await app.flush();
     const form = d.getElementById("message-deposit-form");
     assert.equal(form.elements.namedItem("amount"), null);
-    assert.equal(form.elements.namedItem("sender_phone").value, "+251911111111");
-    form.elements.namedItem("sender_phone").value = "0911111111";
+    assert.equal(form.elements.namedItem("sender_phone"), null);
     form.elements.namedItem("message").value = "Synthetic Telebirr transaction number is TESTA12345.";
     const fetch = w.fetch, bodies = [];
     w.fetch = async (url, options) => {
@@ -575,12 +574,45 @@ test("message deposits submit text without an image and preserve retry keys", as
     assert.equal(bodies.length, 2);
     assert.equal(bodies[0].key, bodies[1].key);
     assert.equal("amount" in bodies[1], false);
-    assert.equal(bodies[1].sender_phone, "0911111111");
+    assert.equal("sender_phone" in bodies[1], false);
     assert.match(bodies[1].message, /TESTA12345/);
     assert.equal("receipt" in bodies[1], false);
     assert.equal("reference" in bodies[1], false);
     assert.equal(form.elements.namedItem("message").value, "");
     assert.match(d.getElementById("wallet-status").textContent, /submitted/i);
+  } finally { app.close(); }
+});
+
+test("withdrawals collect a destination without a prior payer account and preserve failed retries", async () => {
+  const app = await setup({manual:true});
+  try {
+    const {w} = app, d = w.document, fetch = w.fetch, bodies=[];
+    w.fetch = async (url, options) => {
+      if (url === "/api/wallet") {
+        const response=await fetch(url,options), data=await response.json();
+        return {ok:true,json:async()=>({...data,payout_account:null})};
+      }
+      if (url === "/api/wallet/withdrawals") {
+        bodies.push(JSON.parse(options.body));
+        if (bodies.length===1) throw new Error("Temporary network failure");
+        return {ok:true,json:async()=>({id:"withdrawal-test",status:"pending"})};
+      }
+      return fetch(url,options);
+    };
+    d.getElementById("withdraw-button").click(); await app.flush();
+    const form=d.getElementById("withdrawal-form");
+    assert.equal(form.querySelector("button[type=submit]").disabled,false);
+    assert.equal(form.elements.namedItem("account").required,true);
+    assert.equal(form.elements.namedItem("account").value,"");
+    form.elements.namedItem("amount").value="10";
+    form.elements.namedItem("account").value="Telebirr 0912345678, Example Holder";
+    const submit=()=>form.dispatchEvent(new w.Event("submit",{cancelable:true}));
+    submit(); await app.flush(); submit(); await app.flush();
+    assert.equal(bodies.length,2);
+    assert.equal(bodies[0].key,bodies[1].key);
+    assert.equal(bodies[1].account,"Telebirr 0912345678, Example Holder");
+    assert.equal(form.elements.namedItem("account").value,"");
+    assert.match(d.getElementById("wallet-status").textContent,/submitted/i);
   } finally { app.close(); }
 });
 
