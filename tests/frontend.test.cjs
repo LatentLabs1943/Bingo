@@ -629,7 +629,7 @@ test("only the owner configures receipt checks and role loss clears receiving id
     form.elements.namedItem("recipient_name").value = "Sample Receiver";
     form.dispatchEvent(new w.Event("submit", {bubbles:true,cancelable:true})); await app.flush();
     const saved = app.requests.filter(([url, options]) => url === "/api/owner/settings" && options.method === "PUT").at(-1);
-    assert.deepEqual(JSON.parse(saved[1].body), {verification:{mode:"check",recipient_phone:"0922222222",recipient_name:"Sample Receiver"}});
+    assert.deepEqual(JSON.parse(saved[1].body), {verification:{mode:"check",recipient_phone:"0922222222",recipient_name:"Sample Receiver",rotate_every:10,accounts:[]}});
     await app.setState(state => {state.user.is_owner=false;});
     assert.equal(form.elements.namedItem("recipient_phone").value, "");
     assert.equal(form.elements.namedItem("mode").value, "manual");
@@ -647,5 +647,39 @@ test("transaction-message evidence is rendered as text in the staff review queue
     assert.match(d.querySelector("#funding-queue pre").textContent, /<img src=x/);
     assert.equal(d.querySelector("#funding-queue img"), null);
     assert.match(d.getElementById("funding-queue").textContent, /Admin review required/);
+  } finally { app.close(); }
+});
+
+test("owner adds named receiving accounts and saves the rotation interval without exposing them after role loss", async () => {
+  const app=await setup({manual:true,admin:true});
+  try {
+    const {w}=app,d=w.document;
+    d.getElementById("admin-button").click(); await app.flush();
+    d.getElementById("owner-button").click(); await app.flush();
+    const form=d.getElementById("verification-form");
+    form.elements.namedItem("mode").value="automatic";
+    form.elements.namedItem("recipient_phone").value="0922222222";
+    form.elements.namedItem("recipient_name").value="Primary Receiver";
+    form.elements.namedItem("rotate_every").value="7";
+    d.getElementById("add-receiver").click();
+    let row=d.querySelector("#receiver-accounts .receiver-account");
+    row.querySelector("[data-receiver-phone]").value="0933333333";
+    row.querySelector("[data-receiver-name]").value="<img src=x> Second Receiver";
+    form.dispatchEvent(new w.Event("submit",{cancelable:true})); await app.flush();
+    const saved=app.requests.filter(([url,o])=>url==="/api/owner/settings"&&o.method==="PUT").at(-1);
+    assert.deepEqual(JSON.parse(saved[1].body).verification,{mode:"automatic",recipient_phone:"0922222222",recipient_name:"Primary Receiver",rotate_every:7,accounts:[{recipient_phone:"0933333333",recipient_name:"<img src=x> Second Receiver"}]});
+    row=d.querySelector("#receiver-accounts .receiver-account");
+    assert.equal(row.querySelector("[data-receiver-name]").value,"<img src=x> Second Receiver");
+    assert.equal(row.querySelector("img"),null);
+    row.querySelector("button").click();
+    assert.equal(d.getElementById("receiver-accounts").children.length,0);
+    for(let i=0;i<20;i++)d.getElementById("add-receiver").click();
+    assert.equal(d.getElementById("receiver-accounts").children.length,19);
+    assert.equal(d.getElementById("add-receiver").disabled,true);
+    await app.setState(state=>{state.user.is_owner=false;});
+    assert.equal(d.getElementById("receiver-accounts").children.length,0);
+    assert.equal(d.getElementById("receiver-rotation-status").textContent,"");
+    d.getElementById("add-receiver").click();
+    assert.equal(d.getElementById("receiver-accounts").children.length,0);
   } finally { app.close(); }
 });

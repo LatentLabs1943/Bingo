@@ -139,6 +139,11 @@
       <label class="full-width"><span data-wallet-i18n="checkMode">Deposit approval</span><select name="mode"><option value="manual" data-wallet-i18n="modeManual">Manual review</option><option value="check" data-wallet-i18n="modeCheck">Verify, then review</option><option value="automatic" data-wallet-i18n="modeAutomatic">Automatic approval</option></select></label>
       <label><span data-wallet-i18n="recipientPhone">Full receiving Telebirr number</span><input name="recipient_phone" type="tel" maxlength="25"></label>
       <label><span data-wallet-i18n="recipientName">Receiving name exactly as on receipts</span><input name="recipient_name" maxlength="120"></label>
+      <div id="receiver-accounts" class="full-width receiver-accounts"></div>
+      <button id="add-receiver" class="action-button full-width" type="button" data-wallet-i18n="addReceiver">Add receiving account</button>
+      <label class="full-width"><span data-wallet-i18n="rotateEvery">Switch receiving account after this many approved deposits</span><input name="rotate_every" type="number" min="1" max="100000" step="1" value="10" required></label>
+      <p id="receiver-rotation-status" class="full-width account-instructions" role="status"></p>
+      <p class="full-width" data-wallet-i18n="rotationHint">With multiple accounts, deposit instructions show the current account automatically. After the limit, a different account is chosen at random. Payments to any saved account can still be verified.</p>
       <p class="full-width" data-wallet-i18n="receivingSetupHint">Saving the receiving name and full Telebirr number also sets up deposits. Separate transfer instructions are optional when these details are saved.</p>
       <p class="full-width" data-wallet-i18n="checkHint">Choose automatic approval to credit verified deposits immediately, or review deposits before approving them. Each transfer can be credited once.</p>
       <button class="primary-button full-width" type="submit" data-wallet-i18n="saveChecks">Save receipt checks</button>

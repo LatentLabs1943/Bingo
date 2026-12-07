@@ -62,7 +62,7 @@
     screenshotAlternative:"Or upload a receipt for review", messageHint:"Paste your transaction ID or Telebirr confirmation message. We’ll verify the payment and add the credits.",
     verificationSettings:"Receiving Telebirr account", checkMode:"Deposit approval", modeManual:"Manual review", modeCheck:"Verify, then review", modeAutomatic:"Automatic approval",
     recipientPhone:"Full receiving Telebirr number", recipientName:"Receiving name exactly as on receipts", saveChecks:"Save receiving account and checks",
-    receivingSetupHint:"Saving the receiving name and full Telebirr number also sets up deposits. Separate transfer instructions are optional when these details are saved.",
+    receivingSetupHint:"Saved accounts supply the Telebirr deposit instructions automatically. Separate transfer instructions apply when no Telebirr account is configured.",
     checkHint:"Choose automatic approval to credit verified deposits immediately, or review deposits before approving them. Each transfer can be credited once.",
     check_pending:"Waiting for review", check_checking:"Checking bank receipt", check_verified:"Bank details match — awaiting admin approval", check_review:"Admin review required", recheck:"Retry bank check", depositCredited:"Deposit credited.",
     reason_lookup_unavailable:"The bank receipt could not be reached. An admin must verify the transfer.", reason_masked_or_missing_accounts:"The receipt does not show enough matching account details.",
@@ -75,12 +75,14 @@
     screenshotAlternative:"ወይም ደረሰኝ ለግምገማ ይላኩ", messageHint:"የዝውውር ቁጥሩን ወይም የቴሌብር ማረጋገጫ መልዕክቱን ይላኩ። ክፍያውን ካረጋገጥን በኋላ ክሬዲቱ ይጨመራል።",
     verificationSettings:"የመቀበያ ቴሌብር ሂሳብ", checkMode:"የገቢ ማጽደቅ", modeManual:"በአስተዳዳሪ ግምገማ", modeCheck:"አረጋግጥና ገምግም", modeAutomatic:"በራስ ሰር አጽድቅ",
     recipientPhone:"ሙሉ የተቀባይ ቴሌብር ቁጥር", recipientName:"በደረሰኝ ላይ ያለው የተቀባይ ስም", saveChecks:"ሂሳቡን እና ማረጋገጫውን አስቀምጥ",
-    receivingSetupHint:"የተቀባዩን ስም እና ሙሉ የቴሌብር ቁጥር ሲያስቀምጡ ገቢ መቀበል ይቻላል። እነዚህ ከተቀመጡ የተለየ የዝውውር መመሪያ አስፈላጊ አይደለም።",
+    receivingSetupHint:"የተቀመጡ ሂሳቦች የቴሌብር ገቢ መመሪያውን በራስ ሰር ያቀርባሉ። የተለየ የዝውውር መመሪያ የሚሰራው የቴሌብር ሂሳብ ካልተዋቀረ ነው።",
     checkHint:"የተረጋገጡ ገቢዎችን በቀጥታ ለመጨመር በራስ ሰር ማጽደቅን ይምረጡ፣ ወይም ከማጽደቅዎ በፊት ይገምግሙ። አንድ ዝውውር አንድ ጊዜ ብቻ ይጨመራል።", conversion:"1 ክሬዲት = 1 ብር።",
     check_pending:"ግምገማ ይጠብቃል", check_checking:"ደረሰኝ በማረጋገጥ ላይ", check_verified:"መረጃው ተዛምዷል — ማጽደቅ ይጠብቃል", check_review:"የአስተዳዳሪ ግምገማ ያስፈልጋል", recheck:"እንደገና አረጋግጥ", depositCredited:"ክሬዲት ተጨምሯል።", checkReason:"የደረሰኝ ማረጋገጫ", viewReceipt:"የክፍያ ማስረጃ አሳይ",
   });
   Object.assign(words.en,{payoutDetails:"Receiving bank or Telebirr account and account holder",noAccount:"Enter where you want to receive your withdrawal.",withdrawalHint:"Check the receiving details before submitting. Your credits are held until the transfer is completed or the request is declined."});
   Object.assign(words.am,{payoutDetails:"የመቀበያ ባንክ ወይም የቴሌብር ሂሳብ እና የሂሳብ ባለቤት",noAccount:"ወጪዎን የሚቀበሉበትን ሂሳብ ያስገቡ።",withdrawalHint:"ከመላክዎ በፊት የመቀበያ መረጃውን ያረጋግጡ። ዝውውሩ እስኪጠናቀቅ ወይም ጥያቄው እስኪከለከል ድረስ ክሬዲቶቹ ይያዛሉ።"});
+  Object.assign(words.en,{addReceiver:"Add receiving account",rotateEvery:"Switch receiving account after this many approved deposits",rotationHint:"With multiple accounts, deposit instructions show the current account automatically. After the limit, a different account is chosen at random. Payments to any saved account can still be verified. Removing an account stops verification for that account.",currentReceiver:"Current receiving account",rotationProgress:"Approved deposits since the last switch",verificationSettings:"Receiving Telebirr accounts"});
+  Object.assign(words.am,{addReceiver:"የመቀበያ ሂሳብ ጨምር",rotateEvery:"ከዚህ ያህል የጸደቁ ገቢዎች በኋላ ሂሳቡን ቀይር",rotationHint:"ብዙ ሂሳቦች ሲኖሩ የገቢ መመሪያው የአሁኑን ሂሳብ ያሳያል። ገደቡ ሲሞላ ሌላ ሂሳብ በዘፈቀደ ይመረጣል። ወደ ማንኛውም የተቀመጠ ሂሳብ የተላከ ገቢ ይረጋገጣል። ሂሳብ ካስወገዱ ለዚያ ሂሳብ ማረጋገጥ ይቆማል።",currentReceiver:"የአሁኑ የመቀበያ ሂሳብ",rotationProgress:"ከመጨረሻው ለውጥ በኋላ የጸደቁ ገቢዎች",verificationSettings:"የመቀበያ ቴሌብር ሂሳቦች"});
   const tr = key => words[document.documentElement.lang]?.[key] || words.en[key] || key;
   const el = id => document.getElementById(id);
   const node = (tag, text, className) => { const n = document.createElement(tag); if (text !== undefined) n.textContent = text; if (className) n.className = className; return n; };
@@ -110,7 +112,7 @@
     }
     if (previous?.is_owner && !user.is_owner) {
       if (el("owner-dialog").open) el("owner-dialog").close();
-      for (const id of ["owner-identity", "owner-summary", "admin-members", "owner-round-info", "owner-funding-history", "owner-house-rounds", "owner-activity", "owner-status"]) el(id).replaceChildren();
+      for (const id of ["owner-identity", "owner-summary", "admin-members", "owner-round-info", "owner-funding-history", "owner-house-rounds", "owner-activity", "owner-status", "receiver-accounts", "receiver-rotation-status"]) el(id).replaceChildren();
       for (const id of ["member-form", "instructions-form", "verification-form", "cancel-round-form"]) el(id).reset();
       ownerRound = null; historyCursor = null; historyRequests = []; historyGeneration++;
     }
@@ -318,14 +320,42 @@
     } catch (error) { el("owner-status").textContent = describeError(error); }
     finally { if (generation === historyGeneration) el("more-owner-history").disabled = false; }
   }
+  function updateReceiverLimit() {
+    el("add-receiver").disabled=el("receiver-accounts").children.length>=19;
+  }
+  function addReceiver(account={}) {
+    const list=el("receiver-accounts");
+    if (list.children.length>=19) return;
+    const row=node("div",undefined,"receiver-account");
+    for (const [key,label,type,max] of [["phone","recipientPhone","tel",25],["name","recipientName","text",120]]) {
+      const field=node("label"), title=node("span",tr(label)), input=node("input");
+      title.dataset.walletI18n=label;
+      input.type=type; input.maxLength=max; input.required=true; input.dataset[key==="phone"?"receiverPhone":"receiverName"]="";
+      input.value=account["recipient_"+key]||"";
+      input.autocomplete="off";
+      field.append(title,input); row.append(field);
+    }
+    const remove=node("button",tr("remove"),"action-button");
+    remove.type="button"; remove.dataset.walletI18n="remove";
+    remove.addEventListener("click",()=>{row.remove();updateReceiverLimit();});
+    row.append(remove); list.append(row); updateReceiverLimit();
+  }
+  el("add-receiver").addEventListener("click",()=>{if(user?.is_owner)addReceiver();});
   async function refreshOwner() {
     if (!user?.is_owner) return;
     const data = await api("/api/owner/settings");
     if (!user?.is_owner) return;
     ownerRound = data.current_round;
     el("owner-identity").textContent = `${tr("owner")}: ${data.owner} · ${tr("ownerProtected")}`;
-    el("instructions-form").elements.namedItem("instructions").value = data.instructions;
-    for (const [key, value] of Object.entries(data.verification || {mode:"manual",recipient_phone:"",recipient_name:""})) el("verification-form").elements.namedItem(key).value = value;
+    el("instructions-form").elements.namedItem("instructions").value = data.transfer_instructions ?? data.instructions;
+    const checks=data.verification || {mode:"manual",recipient_phone:"",recipient_name:""};
+    for (const key of ["mode","recipient_phone","recipient_name"]) el("verification-form").elements.namedItem(key).value = checks[key] || "";
+    el("verification-form").elements.namedItem("rotate_every").value=checks.rotate_every ?? 10;
+    el("receiver-accounts").replaceChildren();
+    for (const account of checks.accounts || []) addReceiver(account);
+    updateReceiverLimit();
+    const rotation=data.receiver_rotation, account=rotation?.account;
+    el("receiver-rotation-status").textContent=account ? `${tr("currentReceiver")}: ${account.recipient_name} · +${account.recipient_phone}\n${tr("rotationProgress")}: ${rotation.completed}/${rotation.rotate_every}` : "";
     el("admin-members").replaceChildren();
     if (!data.members.length) el("admin-members").append(node("p", tr("noAdmins"), "muted"));
     for (const member of data.members) {
@@ -381,7 +411,7 @@
       const button = form.querySelector("button[type=submit]"); button.disabled = true;
       try {
         let body = Object.fromEntries(new FormData(form));
-        if (id === "verification-form") body = {verification:body};
+        if (id === "verification-form") body = {verification:{mode:body.mode,recipient_phone:body.recipient_phone,recipient_name:body.recipient_name,rotate_every:Number(body.rotate_every),accounts:[...el("receiver-accounts").children].map(row=>({recipient_phone:row.querySelector("[data-receiver-phone]").value,recipient_name:row.querySelector("[data-receiver-name]").value}))}};
         await api("/api/owner/settings", body, "PUT"); await refreshOwner();
         if (id === "member-form") form.reset(); el("owner-status").textContent = tr("saved");
       } catch (error) { el("owner-status").textContent = describeError(error); }
