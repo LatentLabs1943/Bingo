@@ -521,11 +521,13 @@ function applyLanguage() {
   window.dispatchEvent(new CustomEvent("bingo:languagechange"));
 }
 
-$("language").addEventListener("click", () => {
-  language = language === "en" ? "am" : "en";
+function setLanguage(value) {
+  if (!["am", "en"].includes(value)) return;
+  language = value;
   try { localStorage.setItem("bingo-language", language); } catch { /* Keep the current language for this session. */ }
   applyLanguage();
-});
+}
+$("language").addEventListener("click", () => setLanguage(language === "en" ? "am" : "en"));
 $("theme-toggle").addEventListener("click", () => window.BingoTheme?.toggle());
 window.addEventListener("bingo:themechange", updateThemeButton);
 for (const id of ["rules-button", "more-rules"]) $(id).addEventListener("click", () => $("rules-dialog").showModal());

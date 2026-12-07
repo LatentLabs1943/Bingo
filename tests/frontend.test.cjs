@@ -12,6 +12,7 @@ const script = fs.readFileSync(path.join(root, "web/app.js"), "utf8");
 const themeScript = fs.readFileSync(path.join(root, "web/theme.js"), "utf8");
 const adminScript = fs.readFileSync(path.join(root, "web/admin.js"), "utf8");
 const walletScript = fs.readFileSync(path.join(root, "web/wallet.js"), "utf8");
+const pagesScript = fs.readFileSync(path.join(root, "web/pages.js"), "utf8");
 const roundId = "a".repeat(32);
 const cells = [1,16,31,46,61,2,17,32,47,62,3,18,0,48,63,4,19,34,49,64,5,20,35,50,65];
 
@@ -31,6 +32,7 @@ async function setup({manual = false, admin = false, owner = admin, seatLimit = 
   let stakeConfig={version:0,choices:[{id:"main",amount:10},{id:"choice-2",amount:20}]};
   let members = [{id:"300",name:"<img src=x>",active:true,source:"environment"}];
   let verification = {mode:"manual",recipient_phone:"",recipient_name:""};
+  let profile={phone:"251911111111",registered:true};
   const ownerData = () => ({owner:"1234",admins:members.filter(m => m.active).map(m => m.id),members, instructions:"Receiving account",
     users_count:3, verification, house:{manual:{fee:"20"},practice:{fee:"3"}},house_rounds:[],activity:[],
     current_round:{id:roundId,phase:state.game.phase,reserved_cards:state.game.reserved.length,seat_limit:seatLimit,house_cut_percent:20}});
@@ -57,6 +59,13 @@ async function setup({manual = false, admin = false, owner = admin, seatLimit = 
       if (options.method === "PUT") value = {...value, version:2, applies:"next_round"};
     }
     else if (url === "/api/wallet") value = {balance:"85",held:"15",registered_phone:"251911111111",payout_account:"Verified bank account",instructions:"Test receiving account", requests:[{kind:"deposit",amount:"100",status:"approved",created:Date.now()/1000,note:"<img src=x>",payment_reference:null}],ledger:[{amount:"-15",reason:"withdrawal_hold",created:Date.now()/1000}]};
+    else if (url === "/api/profile") {
+      if(options.method==="PUT"){const body=JSON.parse(options.body);profile={phone:body.phone.replace(/^0/,"251").replace(/^\+/,""),registered:true};}
+      value=profile;
+    }
+    else if (url === "/api/history/games") value={items:[{id:roundId,created:Date.now()/1000,card_ids:[1],stake:10,funds_mode:"manual",outcome:"won",entry_total:"10",prize:"16",refund:"0"}],next_cursor:null};
+    else if (url === "/api/history/transfers") value={items:[{id:"transfer-1",kind:"deposit",amount:"100",status:"approved",reference:"TESTREF1",created:Date.now()/1000,note:"<img src=x>"}],next_cursor:null};
+    else if (url === "/api/history/activity") value={items:[{id:1,amount:"-15",reason:"withdrawal_hold",created:Date.now()/1000}],next_cursor:null};
     else if (url === "/api/admin/funding") value = {requests:[{id:"request-1",kind:"deposit",amount:"10",status:"pending",user_id:"200",account:"Private bank details",reference:"BANK-123"}]};
     else if (url === "/api/wallet/deposits") value = {id:"request-2",kind:"deposit",status:"pending",evidence_type:"message",verification:"review"};
     else if (url === "/api/owner/settings") {
@@ -92,13 +101,81 @@ async function setup({manual = false, admin = false, owner = admin, seatLimit = 
   w.setInterval = () => 1;
   w.clearTimeout = () => {};
   w.eval(themeScript);
-  w.eval(script + '\n' + adminScript + '\n' + walletScript + '\nwindow.__refreshForTest = () => enqueue(async () => acceptState(await api("/api/state")));');
+  w.eval(script + '\n' + adminScript + '\n' + walletScript + '\n' + pagesScript + '\nwindow.__refreshForTest = () => enqueue(async () => acceptState(await api("/api/state")));');
   const flush = async () => { for (let i=0;i<8;i++) await new Promise(resolve => setImmediate(resolve)); };
   await flush();
   if (chooseStake) { w.document.querySelector('#stake-choices [data-room="main"]')?.click(); await flush(); }
   return {w, requests, flush, close:() => dom.window.close(),
     setState: async (mutate) => { mutate(state); await w.__refreshForTest(); await flush(); }};
 }
+
+test("bottom navigation opens real pages and retains the selected stake room", async () => {
+  const app=await setup({manual:true});
+  try {
+    const {w}=app,d=w.document;
+    d.querySelector('#bottom-nav [data-page="wallet"]').click();await app.flush();
+    assert.equal(d.getElementById('page-game').hidden,true);assert.equal(d.getElementById('page-wallet').hidden,false);
+    assert.equal(d.querySelector('#bottom-nav [data-page="wallet"]').getAttribute('aria-current'),'page');
+    assert.equal(d.getElementById('page-wallet-balance').textContent,'85');assert.equal(d.getElementById('page-wallet-held').textContent,'15');
+    d.getElementById('wallet-page-deposit').click();await app.flush();
+    assert.equal(d.getElementById('wallet-dialog').open,true);assert.equal(d.getElementById('deposit-section').hidden,false);
+    d.querySelector('#wallet-dialog .dialog-close').click();
+    d.querySelector('#bottom-nav [data-page="history"]').click();await app.flush();
+    assert.match(d.getElementById('player-history-list').textContent,/You won/);
+    d.querySelector('[data-history-tab="transfers"]').click();await app.flush();
+    assert.match(d.getElementById('player-history-list').textContent,/TESTREF1/);
+    assert.equal(d.querySelector('#player-history-list img'),null);
+    d.querySelector('[data-history-tab="activity"]').click();await app.flush();
+    assert.match(d.getElementById('player-history-list').textContent,/Withdrawal reserved.*-15/s);
+    d.querySelector('#bottom-nav [data-page="game"]').click();await app.flush();
+    assert.equal(d.getElementById('page-game').hidden,false);assert.equal(d.getElementById('stake-lobby').hidden,true);
+    assert.equal(d.getElementById('entry').textContent,'10');
+    assert.equal(w.location.hash,'#game');
+  }finally{app.close();}
+});
+
+test("profile edits its phone and keeps language, theme and automatic controls functional", async () => {
+  const app=await setup({manual:true,chooseStake:false});
+  try {
+    const {w}=app,d=w.document;
+    d.querySelector('#bottom-nav [data-page="profile"]').click();await app.flush();
+    assert.equal(d.getElementById('profile-phone').value,'+251911111111');
+    assert.match(d.getElementById('profile-name').textContent,/<img/);assert.equal(d.querySelector('#page-profile img'),null);
+    const phone=d.getElementById('profile-phone');phone.value='0944444444';phone.dispatchEvent(new w.Event('input',{bubbles:true}));
+    d.getElementById('profile-phone-form').dispatchEvent(new w.Event('submit',{cancelable:true}));await app.flush();
+    const saved=app.requests.find(([url,options])=>url==='/api/profile'&&options.method==='PUT');
+    assert.deepEqual(JSON.parse(saved[1].body),{phone:'0944444444'});assert.equal(phone.value,'+251944444444');
+    assert.match(d.getElementById('profile-page-status').textContent,/saved/);
+    d.getElementById('profile-auto-toggle').click();await app.flush();
+    assert.equal(d.getElementById('profile-auto-toggle').getAttribute('aria-checked'),'false');
+    assert.equal(d.getElementById('auto-toggle').getAttribute('aria-checked'),'false');
+    const previousTheme=d.documentElement.dataset.theme;d.getElementById('profile-theme').click();
+    assert.notEqual(d.documentElement.dataset.theme,previousTheme);
+    d.getElementById('profile-language').value='am';d.getElementById('profile-language').dispatchEvent(new w.Event('change'));
+    assert.equal(d.documentElement.lang,'am');assert.equal(w.localStorage.getItem('bingo-language'),'am');
+    assert.equal(d.querySelector('#bottom-nav [data-page="profile"] span').textContent,'የግል መረጃ');
+  }finally{app.close();}
+});
+
+test("history appends pages without duplicates and shows a recoverable failure", async () => {
+  const app=await setup({manual:true});
+  try {
+    const {w}=app,d=w.document,fetch=w.fetch;
+    w.fetch=async(url,options)=>{
+      if(url.startsWith('/api/history/games'))return {ok:true,json:async()=>({items:[{id:url.includes('before=')?'second':'first',created:Date.now()/1000,card_ids:[1],stake:10,funds_mode:'manual',outcome:'lost',entry_total:'10',prize:'0',refund:'0'}],next_cursor:url.includes('before=')?null:'first'})};
+      if(url==='/api/history/transfers')return {ok:false,status:503,json:async()=>({detail:'Please retry'})};
+      return fetch(url,options);
+    };
+    d.querySelector('#bottom-nav [data-page="history"]').click();await app.flush();
+    assert.equal(d.getElementById('load-player-history').hidden,false);
+    d.getElementById('load-player-history').click();await app.flush();
+    assert.equal(d.querySelectorAll('#player-history-list article').length,2);
+    assert.equal(d.getElementById('load-player-history').hidden,true);
+    d.querySelector('[data-history-tab="transfers"]').click();await app.flush();
+    assert.match(d.getElementById('history-page-status').textContent,/retry/);
+    assert.match(d.getElementById('player-history-list').textContent,/could not be loaded/);
+  }finally{app.close();}
+});
 
 test("players choose a stake before entering its room and can return to the choices", async () => {
   const app=await setup({manual:true,chooseStake:false});
