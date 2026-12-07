@@ -39,10 +39,12 @@ CREATE TABLE IF NOT EXISTS entries (
     marks TEXT NOT NULL DEFAULT '[12]', PRIMARY KEY (round_id, card_id)
 );
 CREATE INDEX IF NOT EXISTS entry_user ON entries(round_id, user_id);
+CREATE INDEX IF NOT EXISTS entry_player_history ON entries(user_id, round_id);
 CREATE TABLE IF NOT EXISTS ledger (
     id {identity}, user_id TEXT NOT NULL, round_id TEXT,
     amount TEXT NOT NULL, reason TEXT NOT NULL, created {timestamp} NOT NULL
 );
+CREATE INDEX IF NOT EXISTS player_credit_history ON ledger(user_id,id DESC);
 CREATE TABLE IF NOT EXISTS telegram_updates (
     update_id BIGINT PRIMARY KEY, done INTEGER NOT NULL DEFAULT 0,
     lease_until {timestamp} NOT NULL
@@ -68,6 +70,7 @@ CREATE TABLE IF NOT EXISTS wallet_ledger (
     id {identity}, user_id TEXT NOT NULL, round_id TEXT, request_id TEXT,
     amount TEXT NOT NULL, reason TEXT NOT NULL, created {timestamp} NOT NULL
 );
+CREATE INDEX IF NOT EXISTS player_wallet_history ON wallet_ledger(user_id,id DESC);
 CREATE TABLE IF NOT EXISTS money_requests (
     id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), kind TEXT NOT NULL,
     status TEXT NOT NULL, amount TEXT NOT NULL, reference TEXT UNIQUE, account TEXT NOT NULL,

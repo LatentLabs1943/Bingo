@@ -172,6 +172,7 @@
     el("withdrawal-form").querySelector("button[type=submit]").disabled = !data.payout_account;
     listRequests(el("wallet-requests"), data.requests.filter(request => request.kind === walletView));
     el("wallet-ledger").replaceChildren(...data.ledger.map(item => node("p", `${new Date(item.created * 1000).toLocaleString(document.documentElement.lang)} · ${tr(item.reason)} · ${credits(item.amount)}`)));
+    window.dispatchEvent(new CustomEvent("bingo:wallet", {detail:data}));
   }
   async function openWallet(view) {
     walletView = view;
@@ -194,6 +195,7 @@
     }
   }
   el("withdraw-button").addEventListener("click", () => openWallet("withdrawal"));
+  window.BingoWalletUI = Object.freeze({open:openWallet});
   for (const id of ["deposit-button", "preview-deposit-button"]) el(id).addEventListener("click", () => openWallet("deposit"));
   const messageForm = el("message-deposit-form");
   messageForm.addEventListener("input", () => { delete messageForm.dataset.requestKey; });

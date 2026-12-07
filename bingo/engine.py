@@ -512,6 +512,39 @@ class Engine:
             game = self._advance(db, self._game(db, room_id, now), now)
             return self._snapshot(db, game, str(uid), now)
 
+    def game_history(self, uid, before=None):
+        uid = str(uid)
+        with self._transaction() as db:
+            values, condition = [uid], ""
+            if before:
+                cursor = db.execute("SELECT r.created FROM rounds r JOIN entries e ON e.round_id=r.id "
+                                    "WHERE r.id=? AND e.user_id=? LIMIT 1", (before,uid)).fetchone()
+                if not cursor:
+                    raise GameError("Reload your history and try again.", "invalid_cursor")
+                condition = " AND (r.created<? OR (r.created=? AND r.id<?))"
+                values.extend((cursor[0],cursor[0],before))
+            rows = db.execute("SELECT DISTINCT r.id,r.created,r.data FROM rounds r JOIN entries e ON e.round_id=r.id "
+                              "WHERE e.user_id=?" + condition + " ORDER BY r.created DESC,r.id DESC LIMIT 21",values).fetchall()
+            owned = {}
+            if rows:
+                ids = [row["id"] for row in rows[:20]]
+                cards = db.execute("SELECT round_id,card_id FROM entries WHERE user_id=? AND round_id IN ("+
+                                   ",".join("?" for _ in ids)+") ORDER BY card_id",[uid,*ids]).fetchall()
+                for card in cards:
+                    owned.setdefault(card["round_id"],[]).append(card["card_id"])
+            items = []
+            for row in rows[:20]:
+                game = json.loads(row["data"])
+                cards = owned[row["id"]]
+                cost = Fraction(game["entry_credits"]) * len(cards)
+                prize = sum((Fraction(w["share"]) for w in game["winners"] if w["user_id"] == uid),Fraction())
+                refunded = game["phase"] == "finished" and game["reason"] != "bingo"
+                outcome = ("refunded" if refunded else "won" if prize else "lost") if game["phase"] == "finished" else game["phase"]
+                items.append({"id":row["id"],"created":row["created"],"card_ids":cards,
+                              "stake":game["entry_credits"],"funds_mode":game.get("funds_mode","practice"),
+                              "outcome":outcome,"entry_total":str(cost),"prize":str(prize),"refund":str(cost if refunded else 0)})
+            return {"items":items,"next_cursor":rows[19]["id"] if len(rows)>20 else None}
+
     def card(self, card_id):
         if type(card_id) is not int or not 1 <= card_id <= 600:
             raise GameError("Choose a card from 1 to 600.")

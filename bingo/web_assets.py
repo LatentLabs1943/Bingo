@@ -3,7 +3,7 @@ import hashlib
 
 from .config import ROOT
 
-ASSETS = ("theme.js", "app.js", "admin.js", "wallet.js", "style.css")
+ASSETS = ("theme.js", "app.js", "admin.js", "wallet.js", "pages.js", "style.css")
 
 
 def index_html():

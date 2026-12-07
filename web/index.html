@@ -13,16 +13,18 @@
   <script src="/static/app.js" defer></script>
   <script src="/static/admin.js" defer></script>
   <script src="/static/wallet.js" defer></script>
+  <script src="/static/pages.js" defer></script>
 </head>
 <body>
   <div class="app-shell">
     <header class="site-header">
-      <a class="brand" href="/" aria-label="Bingo home"><span class="brand-mark">b<span>·</span></span><span>bingo<span class="brand-period">.</span></span></a>
+      <a class="brand" href="#game" aria-label="Bingo home"><span class="brand-mark">b<span>·</span></span><span>bingo<span class="brand-period">.</span></span></a>
       <div class="header-actions"><span class="demo-pill" data-i18n="demo">DEMO CREDITS</span><button id="language" class="text-button" type="button" aria-label="Change language">አማ</button><button id="theme-toggle" class="icon-button theme-toggle" type="button" aria-label="Dark mode" aria-pressed="false" title="Switch to dark mode"><svg class="theme-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 13A8.5 8.5 0 0 1 11 3.5 8.5 8.5 0 1 0 20.5 13Z"/></svg><svg class="theme-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg></button><button id="rules-button" class="icon-button" type="button" aria-label="Game rules">?</button></div>
     </header>
 
     <div id="connection" class="connection" role="status" hidden></div>
     <main>
+      <section id="page-game" data-page-panel="game" aria-label="Game">
       <section class="intro">
         <div><div class="eyebrow"><span class="live-dot"></span><span data-i18n="liveRoom">THE LIVE BINGO ROOM</span></div><h1 id="headline">Your next lucky number.</h1><p id="subtitle">Pick your cards. Follow the calls. Make it bingo.</p></div>
         <div class="balance"><span data-i18n="yourBalance">Your balance</span><strong><span id="balance">—</span> <small data-i18n="credits">credits</small></strong><span id="player-name" class="muted">Connecting…</span></div>
@@ -64,8 +66,34 @@
         </aside>
       </div>
       </div><footer><span>bingo. <span data-i18n="footer">Made for a little everyday luck.</span></span><span data-i18n="noCash">Demo credits · No cash value</span></footer>
+      </section>
+
+      <section id="page-wallet" class="player-page" data-page-panel="wallet" aria-labelledby="wallet-page-title" hidden>
+        <div class="page-heading"><div><div class="eyebrow" data-page-i18n="yourMoney">YOUR CREDITS</div><h1 id="wallet-page-title" data-page-i18n="wallet">Wallet</h1></div><button id="refresh-player-wallet" class="text-button" type="button" data-page-i18n="refresh">Refresh</button></div>
+        <div class="wallet-hero"><span data-page-i18n="availableBalance">Available balance</span><strong><span id="page-wallet-balance">—</span> <small data-i18n="credits">credits</small></strong><div class="wallet-held"><span data-page-i18n="heldForWithdrawal">Held for withdrawal</span><strong id="page-wallet-held">—</strong></div></div>
+        <div id="wallet-page-actions" class="wallet-page-actions"><button id="wallet-page-deposit" type="button" class="primary-button" data-page-i18n="deposit">Deposit</button><button id="wallet-page-withdraw" type="button" class="action-button" data-page-i18n="withdraw">Withdraw</button></div>
+        <p id="wallet-page-note" class="muted" data-page-i18n="conversion">1 credit = 1 birr.</p>
+        <section class="panel page-card"><div class="page-section-heading"><h2 data-page-i18n="recentTransfers">Recent transfers</h2><button type="button" class="text-link" data-history-link="transfers" data-page-i18n="viewAll">View all</button></div><div id="page-wallet-recent" class="page-list"></div></section>
+        <p id="wallet-page-status" class="page-status" role="status"></p>
+      </section>
+
+      <section id="page-history" class="player-page" data-page-panel="history" aria-labelledby="history-page-title" hidden>
+        <div class="page-heading"><div><div class="eyebrow" data-page-i18n="yourActivity">YOUR ACTIVITY</div><h1 id="history-page-title" data-page-i18n="history">History</h1></div><button id="refresh-player-history" class="text-button" type="button" data-page-i18n="refresh">Refresh</button></div>
+        <div class="history-tabs" role="tablist" aria-label="History category"><button id="history-tab-games" type="button" role="tab" aria-selected="true" aria-controls="player-history-list" data-history-tab="games" data-page-i18n="games">Games</button><button id="history-tab-transfers" type="button" role="tab" aria-selected="false" aria-controls="player-history-list" data-history-tab="transfers" data-page-i18n="transfers">Transfers</button><button id="history-tab-activity" type="button" role="tab" aria-selected="false" aria-controls="player-history-list" data-history-tab="activity" data-page-i18n="creditActivity">Credits</button></div>
+        <div id="player-history-list" class="panel page-card page-list" role="tabpanel" aria-labelledby="history-tab-games"></div><p id="history-page-status" class="page-status" role="status"></p><button id="load-player-history" class="action-button load-history" type="button" data-page-i18n="loadMore" hidden>Load more</button>
+      </section>
+
+      <section id="page-profile" class="player-page" data-page-panel="profile" aria-labelledby="profile-page-title" hidden>
+        <div class="page-heading"><div><div class="eyebrow" data-page-i18n="yourAccount">YOUR ACCOUNT</div><h1 id="profile-page-title" data-page-i18n="profile">Profile</h1></div></div>
+        <section class="panel page-card profile-identity"><div id="profile-avatar" class="profile-avatar" aria-hidden="true">B</div><div><h2 id="profile-name">—</h2><span id="profile-role" class="profile-role"></span><p><span data-page-i18n="telegramId">Telegram ID</span>: <span id="profile-telegram-id">—</span></p></div></section>
+        <section class="panel page-card"><h2 data-page-i18n="contactNumber">Phone number</h2><form id="profile-phone-form" class="profile-phone-form"><label for="profile-phone" data-page-i18n="phoneLabel">Your mobile number</label><input id="profile-phone" name="phone" type="tel" autocomplete="tel" maxlength="25" placeholder="09… / 07…" required><button id="save-profile-phone" type="submit" class="primary-button" data-page-i18n="savePhone">Save number</button></form><p id="profile-page-status" class="page-status" role="status"></p></section>
+        <section class="panel page-card profile-preferences"><h2 data-page-i18n="preferences">Preferences</h2><div class="preference-row"><div><strong data-i18n="automatic">Automatic</strong><p data-i18n="autoHint">We’ll mark your called numbers.</p></div><button id="profile-auto-toggle" class="switch" type="button" role="switch" aria-checked="true" aria-label="Automatic marking"><span></span></button></div><div class="preference-row"><label for="profile-language" data-page-i18n="language">Language</label><select id="profile-language"><option value="am">አማርኛ</option><option value="en">English</option></select></div><div class="preference-row"><strong data-page-i18n="appearance">Appearance</strong><button id="profile-theme" type="button" class="action-button">Dark mode</button></div></section>
+        <a class="profile-support action-button" href="https://t.me/Cbhapspie" target="_blank" rel="noopener noreferrer" data-page-i18n="support">Contact support</a>
+      </section>
     </main>
   </div>
+
+  <nav id="bottom-nav" class="bottom-nav" aria-label="Main navigation"><a href="#game" data-page="game" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h2m4 0h2M8 12h2m4 0h2M8 16h2m4 0h2"/></svg><span data-page-i18n="game">Game</span></a><a href="#wallet" data-page="wallet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 8V6a2 2 0 0 0-2-2H6a3 3 0 0 0 0 6h14v10H6a3 3 0 0 1-3-3V7"/><path d="M20 12h-6v5h6m-3-2.5h.01"/></svg><span data-page-i18n="wallet">Wallet</span></a><a href="#history" data-page="history"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2 7M3 4v7h7m2-5v6l4 2"/></svg><span data-page-i18n="history">History</span></a><a href="#profile" data-page="profile"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg><span data-page-i18n="profile">Profile</span></a></nav>
 
   <dialog id="preview-dialog"><div class="dialog-heading"><div><div class="eyebrow" data-i18n="takeALook">TAKE A LOOK</div><h2 id="preview-title">Cartela</h2></div><button class="dialog-close icon-button" type="button" aria-label="Close preview">×</button></div><div id="preview-card"></div><p class="preview-note" id="preview-note"></p><button id="reserve-button" class="primary-button" type="button" data-i18n="reserveCard">Choose this card</button><button id="preview-deposit-button" class="action-button action-deposit" type="button" hidden data-wallet-i18n="deposit">Deposit</button></dialog>
   <dialog id="rules-dialog"><div class="dialog-heading"><h2 data-i18n="rulesTitle">How to play</h2><button class="dialog-close icon-button" type="button" aria-label="Close rules">×</button></div><div id="rules-content" class="rules-content"></div></dialog>
