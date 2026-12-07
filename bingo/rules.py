@@ -32,10 +32,10 @@ def rules_for(settings, language):
     if settings.funds_mode == "manual":
         if language == "am":
             text = text.replace("ይህ የሙከራ ጨዋታ ነው። ክሬዲቶቹ የገንዘብ ዋጋ የላቸውም።",
-                "1 ክሬዲት = 1 ብር። ገቢ ከአስተዳዳሪ ማረጋገጫ በኋላ ይጨመራል። የወጪ ጥያቄ ክሬዲቶቹን ይይዛል፤ ከተከለከለ ይመለሳሉ። ዝውውሩ በእጅ ወደ ተረጋገጠው ሂሳብዎ ይከናወናል። የሙከራ ክሬዲት ወደ ብር አይቀየርም።")
+                "1 ክሬዲት = 1 ብር። የተረጋገጠ ገቢ ወደ ሂሳብዎ ይጨመራል፤ አንዳንድ ገቢዎች ግምገማ ሊፈልጉ ይችላሉ። ወጪ ሲጠይቁ የመቀበያ ሂሳብዎን ያስገቡ። የወጪ ጥያቄ ክሬዲቶቹን ይይዛል፤ ከተከለከለ ይመለሳሉ። የሙከራ ክሬዲት ወደ ብር አይቀየርም።")
         else:
             text = text.replace("demo entry fee", "credit entry fee").replace(
                 "This version uses demo credits only. Credits have no cash value; there are no deposits or withdrawals.",
-                "1 credit = 1 birr. Verified deposits are added to your balance; some deposits may need review. Withdrawals reserve credits until the transfer is completed; rejection returns the held credits. Practice credits cannot be withdrawn.")
+                "1 credit = 1 birr. Verified deposits are added to your balance; some deposits may need review. Enter your receiving account when withdrawing. Withdrawals reserve credits until the transfer is completed; rejection returns the held credits. Practice credits cannot be withdrawn.")
     return text
 
