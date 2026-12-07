@@ -24,6 +24,9 @@ CREATE TABLE IF NOT EXISTS user_profiles (
 CREATE TABLE IF NOT EXISTS registration_chats (
     user_id TEXT PRIMARY KEY REFERENCES users(id), expires {timestamp} NOT NULL
 );
+CREATE TABLE IF NOT EXISTS chat_preferences (
+    user_id TEXT PRIMARY KEY REFERENCES users(id), language TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS rounds (
     id TEXT PRIMARY KEY, created {timestamp} NOT NULL, data TEXT NOT NULL
 );

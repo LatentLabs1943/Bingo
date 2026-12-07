@@ -65,7 +65,7 @@ class ReferenceDepositTests(unittest.TestCase):
         with patch("bingo.receipts.fetch_receipt", return_value=fixtures.bank_fields()):
             self.assertEqual(self.submit()["status"], "pending")
 
-    def test_sender_last_four_is_checked_against_deposit_number_not_registration(self):
+    def test_payer_details_do_not_control_approval_or_set_a_payout_account(self):
         self.mode("automatic")
         Profiles(self.engine).save("200", "0933333333")
         bank = {**fixtures.bank_fields(), "payer_phone": "2517****1111"}
@@ -73,11 +73,11 @@ class ReferenceDepositTests(unittest.TestCase):
             result = self.submit(sender=fixtures.SENDER)
         self.assertEqual(result["status"], "approved")
         self.assertEqual(self.wallet.state("200")["registered_phone"], "251933333333")
-        self.assertEqual(self.wallet.state("200")["payout_account"], "Telebirr " + fixtures.SENDER)
+        self.assertIsNone(self.wallet.state("200")["payout_account"])
 
     def test_wrong_sender_receiver_status_or_date_never_auto_credits(self):
         self.mode("automatic")
-        for index, change in enumerate(({"payer_phone": "2519****9999"}, {"receiver_name": "Wrong Receiver"},
+        for index, change in enumerate(({"receiver_name": "Wrong Receiver"},
                                         {"status": "Pending"}, {"date": "01-01-2020 00:00:00"})):
             ref = f"TESTFAIL{index}1"
             with patch("bingo.receipts.fetch_receipt", return_value={**fixtures.bank_fields(ref), **change}):
@@ -139,7 +139,7 @@ class ReferenceDepositTests(unittest.TestCase):
         saved = send("0911111111", query=11000)
         self.assertIn("Registration complete", saved["text"])
         self.assertEqual(send("0911111111", query=11000), saved)
-        self.assertIn("registered phone", send("/deposit")["text"])
+        self.assertIn("transaction ID", send("/deposit")["text"])
         prompt = send("/depositphone")
         self.assertIn("transaction ID", prompt["text"])
         self.mode("automatic")

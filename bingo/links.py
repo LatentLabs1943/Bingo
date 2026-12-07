@@ -80,7 +80,9 @@ def normalize(data, reference):
     result = {}
     for field, source in FIELDS.items():
         value = raw.get(source, "")
-        if not isinstance(value, str) or len(value) > 512 or (not value.strip() and field != "payer_name"):
+        if field in ("payer_name", "payer_phone") and value is None:
+            value = ""
+        if not isinstance(value, str) or len(value) > 512 or (not value.strip() and field not in ("payer_name", "payer_phone")):
             raise receipts.ReceiptError("incomplete_bank_response", "links_invalid_response")
         result[field] = value.strip()
     if result["reference"].upper() != reference:

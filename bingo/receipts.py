@@ -217,7 +217,7 @@ def parse_receipt(html):
         elif len(row) == 1 and row[0].casefold() in ("completed", "pending", "failed", "cancelled"):
             # The current official page renders status in its own full-width row.
             put("Transaction Status", row[0])
-    if not {"reference", "status", "date", "amount", "receiver_phone", "payer_phone"} <= fields.keys():
+    if not {"reference", "status", "date", "amount", "receiver_phone"} <= fields.keys():
         raise ReceiptError("incomplete_bank_response")
     return fields
 
@@ -232,7 +232,10 @@ def settled_amount(fields):
 
 
 def check_receipt(fields, reference, amount, sender_phone, recipient, now):
-    """Apply the owner's receiver-name/last-four policy to bank-issued data."""
+    """Verify the payment destination and settlement; payer identity is irrelevant.
+
+    sender_phone is accepted for compatibility with existing stored requests.
+    """
     if fields.get("reference", "").upper() != reference:
         raise ReceiptError("reference_mismatch")
     if fields.get("status", "").strip().casefold() != "completed":
@@ -245,12 +248,7 @@ def check_receipt(fields, reference, amount, sender_phone, recipient, now):
     receiver_match = phone_match(fields.get("receiver_phone"), recipient["recipient_phone"], suffix_only=True)
     if not receiver_match:
         raise ReceiptError("recipient_mismatch")
-    sender_match = phone_match(fields.get("payer_phone"), sender_phone, suffix_only=True)
-    if not sender_match:
-        raise ReceiptError("sender_mismatch")
     sender_name = account_name(fields.get("payer_name"))
-    if sender_match == "name_and_last_four" and not sender_name:
-        raise ReceiptError("sender_name_required")
     if Fraction(settled_amount(fields)) != Fraction(amount):
         raise ReceiptError("amount_or_currency_mismatch")
     paid = None
@@ -262,6 +260,6 @@ def check_receipt(fields, reference, amount, sender_phone, recipient, now):
             pass
     if paid is None or not now - 86400 <= paid <= now + 300:
         raise ReceiptError("payment_date_outside_window")
-    return {"reference": reference, "sender_phone": phone(sender_phone), "receiver_phone": phone(recipient["recipient_phone"]),
-            "sender_name": sender_name, "sender_match": sender_match, "receiver_match": receiver_match,
+    return {"reference": reference, "receiver_phone": phone(recipient["recipient_phone"]),
+            "sender_name": sender_name, "sender_check": "not_required", "receiver_match": receiver_match,
             "amount": str(Fraction(amount)), "paid_at": paid}

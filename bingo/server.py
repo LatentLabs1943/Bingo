@@ -79,6 +79,7 @@ class WithdrawalRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     amount: str = Field(max_length=10)
     key: str = Field(min_length=16, max_length=64)
+    account: str | None = Field(default=None,min_length=5,max_length=300)
 
 
 class ProfileUpdate(BaseModel):

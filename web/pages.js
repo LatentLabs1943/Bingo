@@ -13,7 +13,7 @@
   const date = stamp => new Date(stamp*1000).toLocaleString(language,{year:"numeric",month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"});
   const validPages = ["game","wallet","history","profile"];
   const historyData = {};
-  let activePage="game", historyTab="games", ready=false, walletData=null, walletLoading=false, walletError=false;
+  let activePage="game", historyTab=new URLSearchParams(location.search).get("view")==="transfers"?"transfers":"games", ready=false, walletData=null, walletLoading=false, walletError=false;
   let historyGeneration=0, profileGeneration=0, phoneDirty=false;
 
   function translate() {

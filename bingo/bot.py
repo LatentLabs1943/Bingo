@@ -56,14 +56,25 @@ def configure_bot(settings):
         {"command": "play", "description": "Choose your cards"},
         {"command": "register", "description": "Register your Telegram account"},
         {"command": "balance", "description": "Check your credit balance"},
+        {"command": "wallet", "description": "Balance, deposits and withdrawals"},
+        {"command": "history", "description": "Games and transfer history"},
+        {"command": "profile", "description": "Your details and preferences"},
+        {"command": "language", "description": "አማርኛ / English"},
+        {"command": "cancel", "description": "Cancel the current conversation"},
         {"command": "menu", "description": "Show the button menu"},
         {"command": "support", "description": "Contact info"},
         {"command": "rules", "description": "Game rules / የጨዋታ ህጎች"},
         {"command": "help", "description": "How to play"},
-    ] + ([{"command": "deposit", "description": "Deposit using a Telebirr confirmation message"},
+    ] + ([{"command": "deposit", "description": "Deposit with a Telebirr transaction ID or message"},
           {"command": "withdraw", "description": "Open the withdrawal form"}] if settings.funds_mode == "manual" else [])})
     telegram(settings.bot_token, "setChatMenuButton", {"menu_button": {
         "type": "web_app", "text": "Play Bingo", "web_app": {"url": settings.webapp_url}}})
+    for code,description,short in (
+        ("", "Welcome to Lucky Bingo! Choose a stake, reserve up to two cartelas and play live Bingo. Add credits using a Telebirr transaction ID or confirmation message. Manage your balance, withdrawals and game history in the Mini App. Send /start to begin or /help for a quick guide.", "Live Bingo, Telebirr deposits, your wallet and game history — all inside Telegram."),
+        ("am", "ወደ Lucky Bingo እንኳን በደህና መጡ! የመግቢያ መጠን ይምረጡ፣ እስከ ሁለት ካርቴላዎች ይያዙና ቢንጎ ይጫወቱ። በቴሌብር የዝውውር ቁጥር ወይም መልዕክት ክሬዲት ይጨምሩ። ሂሳብዎን፣ ወጪዎንና ታሪክዎን በመተግበሪያው ይመልከቱ። ለመጀመር /start፣ ለመመሪያ /help ይላኩ።", "ቢንጎ፣ የቴሌብር ገቢ፣ የገንዘብ ቦርሳ እና የጨዋታ ታሪክ — በቴሌግራም።"),
+    ):
+        telegram(settings.bot_token,"setMyDescription",{"description":description,"language_code":code})
+        telegram(settings.bot_token,"setMyShortDescription",{"short_description":short,"language_code":code})
 
 
 def run():

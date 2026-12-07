@@ -37,6 +37,16 @@ class Response(io.BytesIO):
 
 
 class LinksClientTests(unittest.TestCase):
+    def test_missing_payer_identity_does_not_block_a_settled_receipt(self):
+        for value in (None, ""):
+            data=envelope()
+            data["receipt"].pop("payerTelebirrNo")
+            data["receipt"]["payerName"]=value
+            result=links.normalize(data,fixtures.REFERENCE)
+            self.assertEqual(result["payer_phone"],"")
+            self.assertEqual(result["payer_name"],"")
+            self.assertEqual(receipts.settled_amount(result),"250.00")
+
     def test_authenticated_fixed_host_lookup_uses_only_reference_and_settled_amount(self):
         with patch("bingo.links.build_opener") as factory:
             factory.return_value.open.return_value = Response(envelope())
@@ -143,7 +153,7 @@ class LinksDepositTests(unittest.TestCase):
 
     def test_provider_success_flags_do_not_override_wrong_receiving_or_payment_details(self):
         self.mode("automatic")
-        for index,(field,value) in enumerate((("creditedPartyName","Other Receiver"),("payerTelebirrNo","2519****9999"),
+        for index,(field,value) in enumerate((("creditedPartyName","Other Receiver"),
                                                ("transactionStatus","Pending"),("paymentDate","01-01-2020 00:00:00"))):
             reference=f"TESTLINK{index}1"
             data=envelope(reference); data["receipt"][field]=value

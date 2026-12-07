@@ -113,19 +113,17 @@
       <p data-wallet-i18n="conversion">1 credit = 1 birr. Deposits and withdrawals are reviewed manually.</p><p id="wallet-summary" class="wallet-summary"></p>
       <section id="deposit-section" hidden><p id="deposit-instructions" class="account-instructions"></p>
       <form id="message-deposit-form" class="settings-form">
-        <label><span data-wallet-i18n="senderPhone">Payment sender's Telebirr number</span><input name="sender_phone" type="tel" maxlength="25" required></label>
         <label class="full-width"><span data-wallet-i18n="transactionMessage">Transaction ID, receipt link or confirmation message</span><textarea name="message" rows="4" minlength="8" maxlength="6000" required></textarea></label>
-        <p class="full-width" data-wallet-i18n="messageHint">Enter the sender's phone number, then paste your transaction ID or Telebirr confirmation message.</p>
+        <p class="full-width" data-wallet-i18n="messageHint">Paste your transaction ID or Telebirr confirmation message. We’ll verify the payment and add the credits.</p>
         <button class="primary-button full-width" type="submit" data-wallet-i18n="submitMessage">Submit transaction message</button>
       </form>
       <details><summary data-wallet-i18n="screenshotAlternative">Or submit a screenshot for review</summary><form id="deposit-form" class="settings-form">
         <label><span data-wallet-i18n="amount">Amount in birr</span><input name="amount" type="number" min="0.01" max="1000000" step="0.01" required></label>
         <label><span data-wallet-i18n="transferReference">Bank transfer reference</span><input name="reference" maxlength="100" minlength="4" required></label>
-        <label class="full-width"><span data-wallet-i18n="senderAccount">Your name, bank and sender account (also used for withdrawals)</span><input name="account" minlength="5" maxlength="300" required></label>
         <label class="full-width"><span data-wallet-i18n="receiptLabel">Transfer screenshot (PNG/JPEG, up to 1 MB)</span><input name="receipt" type="file" accept="image/png,image/jpeg" required></label>
         <p class="full-width" data-wallet-i18n="depositHint">Submit after transferring. Credits are added only after the receiving account confirms your transfer.</p><button class="primary-button full-width" type="submit" data-wallet-i18n="submitDeposit">Submit deposit for review</button>
       </form></details></section>
-      <section id="withdrawal-section"><p id="payout-account" class="account-instructions"></p><form id="withdrawal-form" class="settings-form"><label class="full-width"><span data-wallet-i18n="amount">Amount in birr</span><input name="amount" type="number" min="0.01" max="1000000" step="0.01" required></label><p class="full-width" data-wallet-i18n="withdrawalHint">Requested credits are held until the manual bank transfer is paid or the request is rejected. Withdrawals use the account from your latest approved deposit.</p><button class="primary-button full-width" type="submit" data-wallet-i18n="submitWithdrawal">Request withdrawal</button></form></section>
+      <section id="withdrawal-section"><p id="payout-account" class="account-instructions"></p><form id="withdrawal-form" class="settings-form"><label class="full-width"><span data-wallet-i18n="amount">Amount in birr</span><input name="amount" type="number" min="0.01" max="1000000" step="0.01" required></label><label class="full-width"><span data-wallet-i18n="payoutDetails">Receiving bank or Telebirr account and account holder</span><textarea name="account" rows="3" minlength="5" maxlength="300" required></textarea></label><p class="full-width" data-wallet-i18n="withdrawalHint">Check the receiving details before submitting. Your credits are held until the transfer is completed or the request is declined.</p><button class="primary-button full-width" type="submit" data-wallet-i18n="submitWithdrawal">Request withdrawal</button></form></section>
       <h3 id="wallet-requests-title" data-wallet-i18n="withdrawalRequests">Your withdrawal requests</h3><div id="wallet-requests"></div><details><summary data-wallet-i18n="transactions">Recent credit activity</summary><div id="wallet-ledger"></div></details>
     </div><p id="wallet-status" role="status"></p>
   </dialog>

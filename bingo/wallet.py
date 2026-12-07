@@ -189,16 +189,26 @@ class Wallet:
             balance = row[0] if row else "0"
             exact = Fraction(balance)
             withdrawable = Fraction((exact * 100).numerator // (exact * 100).denominator, 100)
-            payout = db.execute("SELECT account FROM money_requests WHERE user_id=? AND kind='deposit' AND status='approved' "
-                                "ORDER BY reviewed DESC,id DESC LIMIT 1", (uid,)).fetchone()
+            payout = self._payout_account(db, uid)
             requests = db.execute(f"SELECT {PUBLIC_FIELDS} FROM money_requests WHERE user_id=? ORDER BY created DESC,id DESC LIMIT 30", (uid,)).fetchall()
             held = sum((Fraction(r[0]) for r in db.execute("SELECT amount FROM money_requests WHERE user_id=? AND kind='withdrawal' AND status IN ('pending','processing')", (uid,)).fetchall()), Fraction(0))
             ledger = db.execute("SELECT amount,reason,created FROM wallet_ledger WHERE user_id=? ORDER BY id DESC LIMIT 30", (uid,)).fetchall()
             profile = db.execute("SELECT phone FROM user_profiles WHERE user_id=?", (uid,)).fetchone()
-            return {"balance": balance, "withdrawable": str(withdrawable), "held": str(held), "payout_account": payout[0] if payout else None,
+            return {"balance": balance, "withdrawable": str(withdrawable), "held": str(held), "payout_account": payout,
                     "registered_phone": profile[0] if profile else "",
                     "instructions": self._instructions(db), "requests": [self._public(r, db) for r in requests],
                     "ledger": [dict(r) for r in ledger]}
+
+    def _payout_account(self, db, uid):
+        rows = db.execute("SELECT account FROM money_requests WHERE user_id=? AND "
+                          "((kind='withdrawal' AND status IN ('pending','processing','paid')) OR (kind='deposit' AND status='approved')) "
+                          "ORDER BY created DESC,id DESC", (uid,)).fetchall()
+        return next((r[0] for r in rows if self._valid_payout(r[0])), None)
+
+    @staticmethod
+    def _valid_payout(account):
+        return (isinstance(account,str) and 5 <= len(account.strip()) <= 300 and '*' not in account and
+                not account.startswith(('Telebirr receipt ', 'Receipt upload')))
 
     def history(self, uid, kind, before=None):
         """Only the signed-in player's transfer and credit history, paginated."""
@@ -239,9 +249,8 @@ class Wallet:
         self._enabled()
         try:
             reference = receipts.message_reference(message)
-            sender_phone = receipts.phone(sender_phone)
         except receipts.ReceiptError:
-            raise GameError("Enter a transaction ID or confirmation message and the payment sender's full phone number.", "invalid_message") from None
+            raise GameError("Send a transaction ID, receipt link or Telebirr confirmation message.", "invalid_message") from None
         if not isinstance(key, str) or not re.fullmatch(r"[a-zA-Z0-9-]{16,64}", key):
             raise GameError("Invalid request key.")
         with self.engine._transaction() as db:
@@ -249,7 +258,7 @@ class Wallet:
                 raise GameError("Open the app again to sign in.", "unauthorized")
             old = db.execute("SELECT * FROM money_requests WHERE idempotency_key=?", (f"{uid}:deposit:{key}",)).fetchone()
             if old:
-                if old["reference"] != reference or old["account"] != "Telebirr " + sender_phone:
+                if old["reference"] != reference:
                     raise GameError("This request key has already been used for another request.")
                 return self._public(old, db)
             if not self._instructions(db):
@@ -279,19 +288,18 @@ class Wallet:
                 raise GameError("Choose either a transaction message or a screenshot.")
             try:
                 parsed = receipts.message_reference(message)
-                sender_phone = receipts.phone(sender_phone)
             except receipts.ReceiptError as exc:
-                raise GameError("Paste the full Telebirr confirmation and enter your full sender phone.", "invalid_message") from None
+                raise GameError("Send a transaction ID, receipt link or Telebirr confirmation message.", "invalid_message") from None
             if reference is not None and reference.upper() != parsed:
                 raise GameError("The reference and message do not match.", "invalid_message")
-            reference, account = parsed, "Telebirr " + sender_phone
-            message = re.sub(r"Your current E-Money Account\s+balance is\s+ETB\s+[0-9,.]+\.?", "[Account balance not stored.]", message, flags=re.I)
+            reference, account, message, sender_phone = parsed, "Telebirr receipt " + parsed, parsed, ""
         if kind == "deposit":
             if not reference or not re.fullmatch(r"[a-zA-Z0-9 /_.-]{4,100}", reference):
                 raise GameError("Enter the bank transaction reference.", "invalid_reference")
             reference = re.sub(r"\s+", "", reference).upper()
-            if not account or not 5 <= len(account.strip()) <= 300:
-                raise GameError("Enter the sender's name, bank and account for verified withdrawals.")
+            account = account or "Receipt upload"
+            if not isinstance(account,str) or not 5 <= len(account.strip()) <= 300:
+                raise GameError("Invalid deposit details.")
             if message is None and (not isinstance(receipt, str) or len(receipt) > 1400000):
                 raise GameError("Use a PNG or JPEG receipt up to 1 MB.", "invalid_receipt")
             try:
@@ -311,7 +319,9 @@ class Wallet:
             old = db.execute("SELECT * FROM money_requests WHERE idempotency_key=?", (f"{uid}:{kind}:{key}",)).fetchone()
             if old:
                 evidence = db.execute("SELECT message FROM deposit_messages WHERE request_id=?", (old["id"],)).fetchone()
-                if (Fraction(old["amount"]) != value or (kind == "deposit" and (old["reference"] != reference or old["account"] != account.strip() or old["receipt"] != receipt or (evidence[0] if evidence else None) != message))):
+                old_message = receipts.message_reference(evidence[0]) if evidence else None
+                if (Fraction(old["amount"]) != value or (kind == "deposit" and (old["reference"] != reference or (message is None and old["account"] != account.strip()) or old["receipt"] != receipt or old_message != message)) or
+                        (kind == "withdrawal" and account is not None and old["account"] != account.strip())):
                     raise GameError("This request key has already been used for another request.")
                 return self._public(old, db)
             if kind == "deposit":
@@ -321,11 +331,10 @@ class Wallet:
                     raise GameError("This transfer reference has already been submitted.", "duplicate_transfer")
                 account = account.strip()
             else:
-                payout = db.execute("SELECT account FROM money_requests WHERE user_id=? AND kind='deposit' AND status='approved' "
-                                    "ORDER BY reviewed DESC,id DESC LIMIT 1", (uid,)).fetchone()
-                if not payout:
-                    raise GameError("An approved deposit is needed to verify your payout account.", "unverified_account")
-                account, reference, receipt = payout[0], None, None
+                account = account if account is not None else self._payout_account(db, uid)
+                if not self._valid_payout(account):
+                    raise GameError("Enter your receiving bank or Telebirr account details.", "payout_account_required")
+                account, reference, receipt = account.strip(), None, None
                 change_balance(db, uid, -value, "withdrawal_hold", now, request_id=request_id)
             pending = db.execute("SELECT COUNT(*) FROM money_requests WHERE user_id=? AND status IN ('pending','processing')", (uid,)).fetchone()[0]
             if pending >= 5:

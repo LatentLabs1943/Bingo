@@ -25,13 +25,13 @@ class NativeMenuTests(unittest.TestCase):
         reply = reply_for({"message": {"chat": {"id": 200, "type": "private"},
                           "from": {"id": 200}, "text": "/start"}}, settings, self.engine)
         rows = reply["reply_markup"]["inline_keyboard"]
-        self.assertEqual([len(row) for row in rows], [2, 2, 2, 1])
-        self.assertEqual(rows[0][0]["web_app"]["url"], settings.webapp_url)
-        self.assertEqual(rows[0][1]["callback_data"], "b:register")
-        self.assertEqual(rows[1][0]["callback_data"], "b:balance")
-        self.assertEqual(rows[1][1]["callback_data"], "b:deposit")
-        self.assertEqual(rows[2][0]["url"], "https://t.me/Cbhapspie")
-        self.assertEqual(rows[3][0]["web_app"]["url"], "https://bingo.example?view=withdrawal")
+        self.assertEqual([len(row) for row in rows], [2]*6)
+        self.assertEqual(rows[0][0]["web_app"]["url"], settings.webapp_url+'#game')
+        self.assertEqual(rows[0][1]["web_app"]["url"],settings.webapp_url+'#wallet')
+        self.assertEqual(rows[1][0]["callback_data"], "b:deposit")
+        self.assertEqual(rows[1][1]["web_app"]["url"], "https://bingo.example?view=withdrawal#wallet")
+        self.assertEqual(rows[2][0]["web_app"]["url"],settings.webapp_url+'#history')
+        self.assertEqual(rows[4][1]["url"], "https://t.me/Cbhapspie")
 
     def test_callback_reads_clicking_players_wallet_and_holds(self):
         self.fund()
@@ -52,11 +52,11 @@ class NativeMenuTests(unittest.TestCase):
 
     def test_buttons_route_around_deposit_draft_and_cancel_after_restart(self):
         start = reply_for(callback("deposit"), self.settings, self.engine)
-        self.assertIn("phone", start["text"])
+        self.assertIn("transaction ID", start["text"])
         self.assertEqual(start["reply_markup"]["inline_keyboard"][0][0]["callback_data"], "b:cancel")
         reply_for(callback("balance", update_id=9101), self.settings, self.engine)
         with self.engine._transaction() as db:
-            self.assertEqual(db.execute("SELECT step FROM deposit_chats WHERE user_id='200'").fetchone()[0], "phone")
+            self.assertEqual(db.execute("SELECT step FROM deposit_chats WHERE user_id='200'").fetchone()[0], "message")
         cancelled = reply_for(callback("cancel", update_id=9102), self.settings, Engine(self.settings))
         self.assertIn("cancelled", cancelled["text"])
         with self.engine._transaction() as db:
