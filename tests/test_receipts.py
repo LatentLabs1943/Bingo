@@ -77,7 +77,7 @@ class ReceiptParserTests(unittest.TestCase):
             receipts.parse_receipt(bank_html() + "<table><tr><td>Settled Amount</td><td>500 Birr</td></tr></table>")
 
     def test_mismatches_old_dates_and_unsuccessful_records_fail_closed(self):
-        for update in ({"amount":"251.74 Birr"}, {"amount":"250 USD"}, {"payer_phone":"2519****9999"},
+        for update in ({"amount":"251.74 Birr"}, {"amount":"250 USD"},
                        {"receiver_phone":"2519****9999"}, {"receiver_phone":SENDER}, {"status":"Pending"},
                        {"date":"01-01-2020 00:00:00"}, {"reference":"DIFFERENT1"}, {"receiver_name":"Someone else"}):
             with self.subTest(update=update), self.assertRaises(receipts.ReceiptError):
@@ -190,7 +190,7 @@ class MessageDepositTests(unittest.TestCase):
         restarted = Engine(self.settings)
         response = reply_for({"update_id": 9500, "message": {"chat": {"id": 200, "type": "private"},
                              "from": {"id": 200}, "text": "/deposit"}}, self.settings, restarted)
-        self.assertIn("sender's full Telebirr phone", response["text"])
+        self.assertIn("transaction ID", response["text"])
         with patch("bingo.receipts.fetch_receipt", return_value=bank_fields()):
             self.assertEqual(self.submit()["status"], "approved")
 
@@ -393,8 +393,7 @@ class MessageDepositTests(unittest.TestCase):
             nonlocal update_id
             update_id += 1
             return reply_for({"update_id":update_id,"message":{"chat":{"id":200,"type":"private"},"from":{"id":200,"first_name":"Test"},"text":text}}, self.settings, engine or self.engine)["text"]
-        self.assertIn("phone", send("/deposit"))
-        self.assertIn("transaction ID", send("0911111111", Engine(self.settings)))
+        self.assertIn("transaction ID", send("/deposit"))
         with patch("bingo.receipts.fetch_receipt", return_value=bank_fields()):
             self.assertIn("saved", send(sms()))
         self.assertIn("already saved", send(sms()))
@@ -406,7 +405,7 @@ class MessageDepositTests(unittest.TestCase):
         update = {"update_id":900,"message":{"chat":{"id":200,"type":"private"},"from":{"id":200},"text":"/deposit"}}
         first = reply_for(update, self.settings, self.engine)
         update["update_id"] = 901
-        update["message"]["text"] = "0911111111"
+        update["message"]["text"] = "/deposit"
         prompt = reply_for(update, self.settings, self.engine)
         self.assertEqual(reply_for(update, self.settings, Engine(self.settings)), prompt)
         with self.engine._transaction() as db:

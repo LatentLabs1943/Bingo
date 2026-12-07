@@ -54,7 +54,7 @@ class WebhookTests(unittest.TestCase):
         send.assert_called_once()
         reply = send.call_args.args[2]
         self.assertEqual(reply["chat_id"], 1234)
-        self.assertEqual(reply["reply_markup"]["inline_keyboard"][0][0]["web_app"]["url"], self.settings.webapp_url)
+        self.assertEqual(reply["reply_markup"]["inline_keyboard"][0][0]["web_app"]["url"], self.settings.webapp_url+'#game')
 
     @patch("bingo.server.telegram")
     def test_delivery_failure_releases_lease_for_retry(self, send):
@@ -73,8 +73,11 @@ class WebhookTests(unittest.TestCase):
         self.assertEqual(self.deliver(update(10)).status_code, 200)
 
     @patch("bingo.server.telegram")
-    def test_unknown_messages_are_acknowledged_without_sending(self, send):
+    def test_unknown_private_text_gets_menu_guidance_and_empty_updates_are_ignored(self, send):
         self.assertEqual(self.deliver(update(text="hello")).status_code, 200)
+        send.assert_called_once()
+        self.assertIn('/help',send.call_args.args[2]['text'])
+        send.reset_mock()
         self.assertEqual(self.deliver({"update_id": 2}).status_code, 200)
         send.assert_not_called()
 
