@@ -200,6 +200,40 @@ class Wallet:
                     "instructions": self._instructions(db), "requests": [self._public(r, db) for r in requests],
                     "ledger": [dict(r) for r in ledger]}
 
+    def history(self, uid, kind, before=None):
+        """Only the signed-in player's transfer and credit history, paginated."""
+        uid = str(uid)
+        with self.engine._transaction() as db:
+            if kind == "transfers":
+                if self.settings.funds_mode != "manual":
+                    return {"items":[],"next_cursor":None,"funds_mode":"practice"}
+                values, condition = [uid], ""
+                if before:
+                    cursor = db.execute("SELECT created FROM money_requests WHERE id=? AND user_id=?",(before,uid)).fetchone()
+                    if not cursor:
+                        raise GameError("Reload your history and try again.","invalid_cursor")
+                    condition = " AND (created<? OR (created=? AND id<?))"
+                    values.extend((cursor[0],cursor[0],before))
+                rows = db.execute(f"SELECT {PUBLIC_FIELDS} FROM money_requests WHERE user_id=?"+condition+
+                                  " ORDER BY created DESC,id DESC LIMIT 21",values).fetchall()
+                return {"items":[self._public(r) for r in rows[:20]],
+                        "next_cursor":rows[19]["id"] if len(rows)>20 else None,"funds_mode":"manual"}
+            if kind != "activity":
+                raise GameError("Choose a history category.")
+            table = "wallet_ledger" if self.settings.funds_mode == "manual" else "ledger"
+            values, condition = [uid], ""
+            if before:
+                if (not isinstance(before,str) or not re.fullmatch(r"[1-9][0-9]{0,18}",before) or
+                        int(before)>9223372036854775807 or
+                        not db.execute(f"SELECT 1 FROM {table} WHERE id=? AND user_id=?",(int(before),uid)).fetchone()):
+                    raise GameError("Reload your history and try again.","invalid_cursor")
+                condition = " AND id<?"
+                values.append(int(before))
+            rows = db.execute(f"SELECT id,round_id,amount,reason,created FROM {table} WHERE user_id=?"+condition+
+                              " ORDER BY id DESC LIMIT 21",values).fetchall()
+            return {"items":[dict(r) for r in rows[:20]],
+                    "next_cursor":str(rows[19]["id"]) if len(rows)>20 else None,"funds_mode":self.settings.funds_mode}
+
     def deposit_from_reference(self, uid, message, sender_phone, key):
         """Credit receipt data only; pasted SMS text supplies the reference alone."""
         self._enabled()

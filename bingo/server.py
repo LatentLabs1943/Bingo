@@ -10,7 +10,7 @@ from typing import Literal
 from functools import lru_cache
 from urllib.parse import urlsplit
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
@@ -301,6 +301,18 @@ def create_app(settings=None):
     def profile(user=Depends(identity)):
         from .profiles import Profiles
         return Profiles(engine).state(user.id)
+
+    @app.get("/api/history/games")
+    def game_history(before: str | None = Query(default=None,max_length=64), user=Depends(identity)):
+        return engine.game_history(user.id,before)
+
+    @app.get("/api/history/transfers")
+    def transfer_history(before: str | None = Query(default=None,max_length=64), user=Depends(identity)):
+        return wallet.history(user.id,"transfers",before)
+
+    @app.get("/api/history/activity")
+    def credit_history(before: str | None = Query(default=None,max_length=64), user=Depends(identity)):
+        return wallet.history(user.id,"activity",before)
 
     @app.put("/api/profile")
     def update_profile(body: ProfileUpdate, user=Depends(identity)):
