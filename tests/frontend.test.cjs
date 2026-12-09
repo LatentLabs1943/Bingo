@@ -238,7 +238,7 @@ test("600-card navigation, preview, reservation, release, and safe player names"
   const app = await setup({seatLimit:600});
   try {
     const d = app.w.document;
-    assert.equal(d.querySelectorAll("#number-board button").length, 100);
+    assert.equal(d.querySelectorAll("#number-board button").length, 600);
     assert.equal(d.querySelector('#number-board [data-focus="board-2"]').classList.contains("taken"), true);
     assert.equal(d.getElementById("player-name").querySelector("img"), null);
     d.querySelectorAll(".range-tab")[6].click();

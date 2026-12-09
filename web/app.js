@@ -9,7 +9,7 @@ let snapshot = null;
 let config = null;
 let selectedRoom = null;
 let stakeChoices = [];
-let range = 0;
+let range = "all";
 let search = "";
 let preview = null;
 let previewRound = null;
@@ -203,7 +203,7 @@ function renderStakeChoices() {
     if (choice.next_amount !== choice.amount) detail.textContent += " · " + t("nextStake", {amount:credits(choice.next_amount)});
     button.append(title, detail);
     button.addEventListener("click", () => enqueue(async () => {
-      button.disabled = true; selectedRoom = choice.id; preview = null; range = 0; search = ""; $("card-search").value = "";
+      button.disabled = true; selectedRoom = choice.id; preview = null; range = "all"; search = ""; $("card-search").value = "";
       try { acceptState(await api("/api/state")); }
       catch (error) { selectedRoom = null; $("stake-status").textContent = error.message; await refreshStakes(); render(); }
       finally { button.disabled = false; }
@@ -324,7 +324,7 @@ function cardLimit() {
 function renderRanges() {
   const limit = cardLimit();
   const pages = Math.ceil(limit / 100);
-  if (range !== "all" && range >= pages) range = 0;
+  if (range !== "all" && range >= pages) range = "all";
   const key = JSON.stringify([language, limit, range]);
   if (key === rangesKey) return;
   rangesKey = key;
