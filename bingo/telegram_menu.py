@@ -175,8 +175,8 @@ def reply_for(update, settings, engine=None):
         answer = ("☎️ እርዳታ፦ @Cbhapspie\nስለ ገቢ ሲጠይቁ የዝውውር ቁጥሩን ይጨምሩ።\n" if am else "☎️ Support: @Cbhapspie\nInclude your transaction ID when asking about a deposit.\n") + CONTACT_URL
     else:
         answer = (("🏠 ዋና ምናሌ\n\nከታች ይምረጡ።" if am else "🏠 Main menu\n\nChoose an option below.") if command=="/menu" else
-                  ("🎱 ወደ Lucky Bingo እንኳን በደህና መጡ!\n\nየመግቢያ መጠን ይምረጡ፣ እስከ 2 ካርቴላዎች ይያዙና ይጫወቱ። ቁጥሮችዎ በነባሪ በራስ ሰር ይጠቆራሉ።\n\nክሬዲት ለመጨመር ገቢ፣ ለመጫወት ይጫወቱ ይምረጡ። እርዳታ ከፈለጉ /help ይላኩ።" if am else
-                  "🎱 Welcome to Lucky Bingo!\n\nChoose a stake, reserve up to 2 cartelas and play. Your called numbers are marked automatically by default.\n\nTap Deposit to add credits or Play to choose a game. Your Wallet, History and Profile are always one tap away. Need a hand? Send /help."))
+                  ("🎱 ወደ Edel Bingo እንኳን በደህና መጡ!\n\nየመግቢያ መጠን ይምረጡ፣ እስከ 2 ካርቴላዎች ይያዙና ይጫወቱ። ቁጥሮችዎ በነባሪ በራስ ሰር ይጠቆራሉ።\n\nክሬዲት ለመጨመር ገቢ፣ ለመጫወት ይጫወቱ ይምረጡ። እርዳታ ከፈለጉ /help ይላኩ።" if am else
+                  "🎱 Welcome to Edel Bingo!\n\nChoose a stake, reserve up to 2 cartelas and play. Your called numbers are marked automatically by default.\n\nTap Deposit to add credits or Play to choose a game. Your Wallet, History and Profile are always one tap away. Need a hand? Send /help."))
         answer += "\n\n" + (("1 ክሬዲት = 1 ብር።" if am else "1 credit = 1 birr.") if settings.funds_mode == "manual" else
                                   ("የሙከራ ክሬዲት ብቻ።" if am else "Practice credits only · No cash prizes."))
     return {"chat_id": chat["id"], "text": answer, "reply_markup": markup}

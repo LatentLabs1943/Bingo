@@ -4,9 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f6f5f0">
-  <meta name="description" content="Choose your cartelas and play live 75-ball Bingo inside Telegram.">
-  <title>Bingo · A little luck, a lot of fun.</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='20' fill='%23174d3d'/%3E%3Ctext x='32' y='45' font-size='45' text-anchor='middle' fill='white' font-family='sans-serif'%3EB%3C/text%3E%3C/svg%3E">
+  <meta name="description" content="Choose your cartelas and play live 75-ball Edel Bingo inside Telegram.">
+  <title>Edel Bingo</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='20' fill='%23174d3d'/%3E%3Ctext x='32' y='45' font-size='45' text-anchor='middle' fill='white' font-family='sans-serif'%3EE%3C/text%3E%3C/svg%3E">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <script src="/static/theme.js"></script>
   <link rel="stylesheet" href="/static/style.css">
@@ -18,7 +18,7 @@
 <body>
   <div class="app-shell">
     <header class="site-header">
-      <a class="brand" href="#game" aria-label="Bingo home"><span class="brand-mark">b<span>·</span></span><span>bingo<span class="brand-period">.</span></span></a>
+      <a class="brand" href="#game" aria-label="Edel Bingo home"><span class="brand-mark">e<span>·</span></span><span>Edel Bingo</span></a>
       <div class="header-actions"><span class="demo-pill" data-i18n="demo">DEMO CREDITS</span><button id="language" class="text-button" type="button" aria-label="Change language">አማ</button><button id="theme-toggle" class="icon-button theme-toggle" type="button" aria-label="Dark mode" aria-pressed="false" title="Switch to dark mode"><svg class="theme-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 13A8.5 8.5 0 0 1 11 3.5 8.5 8.5 0 1 0 20.5 13Z"/></svg><svg class="theme-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg></button><button id="rules-button" class="icon-button" type="button" aria-label="Game rules">?</button></div>
     </header>
 
@@ -30,7 +30,7 @@
         <div class="balance"><span data-i18n="yourBalance">Your balance</span><strong><span id="balance">—</span> <small data-i18n="credits">credits</small></strong><span id="player-name" class="muted">Connecting…</span></div>
       </section>
 
-      <section id="stake-lobby" class="stake-lobby panel" aria-labelledby="stake-title"><div class="eyebrow" data-i18n="welcomeBingo">WELCOME TO LUCKY BINGO</div><h2 id="stake-title" data-i18n="chooseStake">Choose your stake</h2><p data-i18n="stakeHint">Select the entry amount per cartela.</p><div id="stake-choices" class="stake-choices" aria-live="polite"></div><p id="stake-status" role="status"></p></section>
+      <section id="stake-lobby" class="stake-lobby panel" aria-labelledby="stake-title"><div class="eyebrow" data-i18n="welcomeBingo">WELCOME TO EDEL BINGO</div><h2 id="stake-title" data-i18n="chooseStake">Choose your stake</h2><p data-i18n="stakeHint">Select the entry amount per cartela.</p><div id="stake-choices" class="stake-choices" aria-live="polite"></div><p id="stake-status" role="status"></p></section>
       <section class="room-info" id="room-info" aria-label="Room settings" hidden><span id="seat-status"></span><span id="draw-mode"></span><button id="change-stake" class="text-link" type="button" data-i18n="changeStake">Change stake</button></section>
       <nav class="room-actions" aria-label="Wallet and game controls"><button id="deposit-button" class="action-button action-deposit" type="button" hidden data-wallet-i18n="deposit">Deposit</button><button id="withdraw-button" class="action-button" type="button" data-wallet-i18n="withdraw">Withdraw</button><button id="admin-button" class="action-button" type="button" hidden data-i18n="roomControls">Room controls</button></nav>
       <div id="game-room" hidden><section class="round-strip" aria-label="Round status">
@@ -65,7 +65,7 @@
           <section class="how-to"><span class="howto-icon">✧</span><h3 data-i18n="oneLine">One line. Four corners. Bingo.</h3><p data-i18n="winHint">Complete a row, column, either diagonal, or all four corners to win.</p><div class="pattern-previews" id="patterns" aria-hidden="true"></div><button id="more-rules" class="text-link" type="button"><span data-i18n="allRules">See all game rules</span> ↗</button></section>
         </aside>
       </div>
-      </div><footer><span>bingo. <span data-i18n="footer">Made for a little everyday luck.</span></span><span data-i18n="noCash">Demo credits · No cash value</span></footer>
+      </div><footer><span>Edel Bingo · <span data-i18n="footer">Made for a little everyday luck.</span></span><span data-i18n="noCash">Demo credits · No cash value</span></footer>
       </section>
 
       <section id="page-wallet" class="player-page" data-page-panel="wallet" aria-labelledby="wallet-page-title" hidden>

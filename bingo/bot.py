@@ -68,13 +68,15 @@ def configure_bot(settings):
     ] + ([{"command": "deposit", "description": "Deposit with a Telebirr transaction ID or message"},
           {"command": "withdraw", "description": "Open the withdrawal form"}] if settings.funds_mode == "manual" else [])})
     telegram(settings.bot_token, "setChatMenuButton", {"menu_button": {
-        "type": "web_app", "text": "Play Bingo", "web_app": {"url": settings.webapp_url}}})
+        "type": "web_app", "text": "Play Edel Bingo", "web_app": {"url": settings.webapp_url}}})
     for code,description,short in (
-        ("", "Welcome to Lucky Bingo! Choose a stake, reserve up to two cartelas and play live Bingo. Add credits using a Telebirr transaction ID or confirmation message. Manage your balance, withdrawals and game history in the Mini App. Send /start to begin or /help for a quick guide.", "Live Bingo, Telebirr deposits, your wallet and game history — all inside Telegram."),
-        ("am", "ወደ Lucky Bingo እንኳን በደህና መጡ! የመግቢያ መጠን ይምረጡ፣ እስከ ሁለት ካርቴላዎች ይያዙና ቢንጎ ይጫወቱ። በቴሌብር የዝውውር ቁጥር ወይም መልዕክት ክሬዲት ይጨምሩ። ሂሳብዎን፣ ወጪዎንና ታሪክዎን በመተግበሪያው ይመልከቱ። ለመጀመር /start፣ ለመመሪያ /help ይላኩ።", "ቢንጎ፣ የቴሌብር ገቢ፣ የገንዘብ ቦርሳ እና የጨዋታ ታሪክ — በቴሌግራም።"),
+        ("", "Welcome to Edel Bingo! Choose a stake, reserve up to two cartelas and play live Bingo. Add credits using a Telebirr transaction ID or confirmation message. Manage your balance, withdrawals and game history in the Mini App. Send /start to begin or /help for a quick guide.", "Edel Bingo: live games, Telebirr deposits, your wallet and game history — all inside Telegram."),
+        ("am", "ወደ Edel Bingo እንኳን በደህና መጡ! የመግቢያ መጠን ይምረጡ፣ እስከ ሁለት ካርቴላዎች ይያዙና ቢንጎ ይጫወቱ። በቴሌብር የዝውውር ቁጥር ወይም መልዕክት ክሬዲት ይጨምሩ። ሂሳብዎን፣ ወጪዎንና ታሪክዎን በመተግበሪያው ይመልከቱ። ለመጀመር /start፣ ለመመሪያ /help ይላኩ።", "ቢንጎ፣ የቴሌብር ገቢ፣ የገንዘብ ቦርሳ እና የጨዋታ ታሪክ — በቴሌግራም።"),
     ):
-        telegram(settings.bot_token,"setMyDescription",{"description":description,"language_code":code})
-        telegram(settings.bot_token,"setMyShortDescription",{"short_description":short,"language_code":code})
+        for language in (("", "en") if not code else (code,)):
+            telegram(settings.bot_token,"setMyName",{"name":"Edel Bingo","language_code":language})
+            telegram(settings.bot_token,"setMyDescription",{"description":description,"language_code":language})
+            telegram(settings.bot_token,"setMyShortDescription",{"short_description":short,"language_code":language})
 
 
 def run():
